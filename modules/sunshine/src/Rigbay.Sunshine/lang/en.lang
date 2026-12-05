@@ -1,0 +1,347 @@
+# Game streaming (Sunshine): English (the reference). Every key starts with module.<id>.
+@code = en
+@name = English
+
+module.sunshine.name = Game streaming
+module.sunshine.description = Turns the Sunshine game-streaming host on and off, pairs Moonlight devices, edits its common settings and apps, and publishes streaming state.
+
+# --- probe
+module.sunshine.probe.no-service = Sunshine is not installed (no Windows service named SunshineService). Install it from https://docs.lizardbyte.dev/projects/sunshine/ and restart Rigbay.
+module.sunshine.probe.unreadable = Rigbay could not read the Windows service list, so it cannot tell whether Sunshine is installed. Run Rigbay as administrator.
+
+# --- common words
+module.sunshine.word.on = on
+module.sunshine.word.off = off
+module.sunshine.word.yes = yes
+module.sunshine.word.no = no
+module.sunshine.word.empty = (empty)
+module.sunshine.word.automatic = automatic
+module.sunshine.word.manual = manual
+module.sunshine.word.disabled = disabled
+
+# --- state lines
+module.sunshine.state.checking = Checking Sunshine...
+module.sunshine.state.no-service = Sunshine is not installed
+module.sunshine.state.off = Off
+module.sunshine.state.starting = Starting...
+module.sunshine.state.stopping = Stopping...
+module.sunshine.state.running = On, nobody is streaming
+module.sunshine.state.running-no-log = On (Rigbay cannot read Sunshine's log, so it cannot tell who is streaming)
+module.sunshine.state.streaming-one = On, one device is streaming
+module.sunshine.state.streaming-many = On, {0} devices are streaming
+module.sunshine.start.disabled = Windows will not start Sunshine (its start type is disabled). Turn the start-type switch on to allow it.
+
+# --- groups
+module.sunshine.group.service = Sunshine service
+module.sunshine.group.access = Connect to Sunshine
+module.sunshine.group.devices = Paired devices
+module.sunshine.group.settings = Stream settings
+module.sunshine.group.apps = Apps
+module.sunshine.group.status = Status and actions
+
+# --- main switch and service rows
+module.sunshine.row.on.header = Game streaming
+module.sunshine.row.on.description = Starts or stops the Sunshine Windows service.
+module.sunshine.row.on.help = This is the same as starting or stopping SunshineService in Windows. While Sunshine is off, Moonlight cannot find or connect to this PC, and a running stream ends. Rigbay asks before every change.
+module.sunshine.row.start.header = Start with Windows
+module.sunshine.row.start.help = Changes how Windows starts Sunshine: automatically at boot, or only when asked (on this page, in the tray or with the command line). Rigbay asks before it changes this.
+module.sunshine.row.notify.header = Tell me when a device starts or stops streaming
+module.sunshine.row.notify.description = Shows one notification each time a device starts or stops streaming.
+module.sunshine.row.hotkey.header = Shortcut
+module.sunshine.row.hotkey.description = Turns Sunshine on or off from anywhere. Rigbay asks first.
+module.sunshine.tray.toggle = Game streaming
+module.sunshine.hotkey.toggle = Turn game streaming on or off
+
+# --- HardwareEffect texts (asked before the change)
+module.sunshine.effect.page-toggle = Turns Sunshine on or off by starting or stopping its Windows service. While it is off, Moonlight cannot connect to this PC.
+module.sunshine.effect.page-toggle-streaming = Turns Sunshine on or off by starting or stopping its Windows service. A device is streaming right now: turning Sunshine off ends that stream at once.
+module.sunshine.effect.start = Changes how Windows starts the Sunshine service: automatically at boot, or only when asked.
+module.sunshine.effect.verb-on = Turns Sunshine on by starting its Windows service (SunshineService).
+module.sunshine.effect.verb-off = Turns Sunshine off by stopping its Windows service (SunshineService). Moonlight can no longer connect to this PC.
+module.sunshine.effect.turn-off-streaming = Turns Sunshine off by stopping its Windows service (SunshineService). A device is streaming right now: this ends that stream at once.
+module.sunshine.effect.device = Allows or blocks this paired device. A blocked device cannot start a stream until you allow it again.
+module.sunshine.effect.save-settings = Saves these changes to Sunshine's configuration and restarts Sunshine.
+module.sunshine.effect.restart = Restarts Sunshine through its web interface.
+module.sunshine.effect.close-app = Closes the app that a Moonlight client started, using Sunshine's own "force close".
+module.sunshine.effect.save-app = Saves this change to Sunshine's app list. The commands below run on this PC when a client starts the app.
+module.sunshine.effect.delete-app = Deletes this app from Sunshine's app list.
+
+module.sunshine.detail.turn-on = Rigbay starts the Windows service SunshineService. Moonlight can find and connect to this PC again.
+module.sunshine.detail.turn-off = Rigbay stops the Windows service SunshineService. Moonlight can no longer connect to this PC.
+module.sunshine.detail.turn-off-streaming = A device is streaming right now. Rigbay stops the Windows service SunshineService and the stream ends at once.
+module.sunshine.detail.restart = Sunshine restarts after the save. A stream that is running would end.
+module.sunshine.detail.restart-streaming = A device is streaming right now. Sunshine restarts after the save and the stream ends at once.
+module.sunshine.detail.restart-only = Rigbay asks Sunshine to restart. It is off for a few seconds. A stream that is running would end.
+module.sunshine.detail.restart-only-streaming = A device is streaming right now. Rigbay asks Sunshine to restart and the stream ends at once.
+module.sunshine.detail.close-app = The running app is closed. Anything in it that is not saved is lost.
+
+# --- toasts
+module.sunshine.toast.title = Game streaming
+module.sunshine.toast.on = Sunshine is on.
+module.sunshine.toast.off = Sunshine is off.
+module.sunshine.toast.busy = Sunshine is already changing state. Try again in a moment.
+module.sunshine.toast.failed = Sunshine could not be changed: {0}
+module.sunshine.toast.stream-started = A device started streaming ({0} streaming now).
+module.sunshine.toast.stream-left = A device stopped streaming ({0} still streaming).
+module.sunshine.toast.stream-stopped = Streaming stopped. Nobody is streaming now.
+
+# --- errors
+module.sunshine.err.disabled = Windows does not allow the Sunshine service to start because its start type is disabled.
+module.sunshine.err.timeout = The Sunshine service did not change state in time.
+module.sunshine.err.start-type = The start type could not be changed: {0}
+module.sunshine.err.no-credentials = Connect to Sunshine first.
+module.sunshine.err.unauthorized = Sunshine refused the stored user name or password. Connect again.
+module.sunshine.err.no-web-password = Sunshine has no web password yet. Open its web page, set a user name and password there, then connect here.
+module.sunshine.err.certificate = The web page at localhost does not show Sunshine's own certificate, so Rigbay did not send anything to it.
+module.sunshine.err.unreachable = Sunshine's web interface does not answer. Is Sunshine on?
+module.sunshine.err.rejected = Sunshine did not accept the request: {0}
+module.sunshine.err.failed = Something went wrong: {0}
+module.sunshine.err.open-web = The web page could not be opened. Open {0} in a browser yourself.
+
+# --- connect form
+module.sunshine.row.connect.header = Sunshine web user
+module.sunshine.row.connect.description = The user name and password you set on Sunshine's own web page.
+module.sunshine.row.connect.help = Rigbay checks them with one request to Sunshine's web interface at localhost, then stores them encrypted for your Windows account only (Windows data protection) in this module's data folder. They are never written to settings, logs or notes. Rigbay talks to the web interface only when it shows Sunshine's own certificate.
+module.sunshine.row.access.header = Connection
+module.sunshine.form.user = User name
+module.sunshine.form.password = Password
+module.sunshine.form.connect = Connect
+module.sunshine.row.forget.header = Forget the stored password
+module.sunshine.row.forget.description = Deletes the stored user name and password. Turning Sunshine on and off keeps working.
+module.sunshine.button.forget = Forget
+module.sunshine.forget.done = The stored password was deleted.
+module.sunshine.forget.failed = The stored password could not be deleted.
+module.sunshine.access.none = Not connected
+module.sunshine.access.stored = Stored, not checked yet
+module.sunshine.access.connected = Connected (Sunshine {0})
+module.sunshine.access.refused = Sunshine refused the stored user name or password
+module.sunshine.access.certificate = Not connected: the web page does not show Sunshine's own certificate
+module.sunshine.access.unreachable = Sunshine's web interface does not answer
+module.sunshine.access.no-password = Sunshine has no web password yet
+module.sunshine.connect.checking = Checking...
+module.sunshine.connect.empty = Type both the user name and the password.
+module.sunshine.connect.unauthorized = Sunshine refused this user name or password.
+module.sunshine.connect.no-password = Sunshine has no web password yet. Open its web page, set one there, then connect here.
+module.sunshine.connect.certificate = Not connected: the web page does not show Sunshine's own certificate, so nothing was sent.
+module.sunshine.connect.unreachable = Sunshine's web interface does not answer. Is Sunshine on?
+module.sunshine.connect.not-stored = The password was correct but could not be stored.
+module.sunshine.connect.failed = Could not connect to Sunshine.
+module.sunshine.info.connect-first.header = Connect to Sunshine first
+module.sunshine.info.connect-first.description = This part needs your Sunshine web user name and password. Turning Sunshine on and off works without them.
+
+# --- paired devices
+module.sunshine.row.pair-name.header = Device name
+module.sunshine.row.pair-name.description = The name to give the device you are pairing. Leave empty to use the name Moonlight sent.
+module.sunshine.row.pair-pin.header = PIN
+module.sunshine.row.pair-pin.description = The four digits Moonlight shows on the device.
+module.sunshine.row.pair-pin.help = In Moonlight pick this PC. It shows a PIN. Type it here and press Pair. Pairing is your own act: Rigbay never does it by itself and has no command for it.
+module.sunshine.row.pair.header = Pair a device
+module.sunshine.row.pair.description = Pairs the device that is showing the PIN.
+module.sunshine.button.pair = Pair
+module.sunshine.validate.pin = The PIN is four digits.
+module.sunshine.pair.done = Paired {0}.
+module.sunshine.pair.bad-pin = The PIN must be exactly four digits.
+module.sunshine.pair.bad-name = The device name is too long.
+module.sunshine.pair.nothing-waiting = No device is waiting to pair. Start pairing in Moonlight first, then type the PIN here.
+module.sunshine.pair.several-waiting = Several devices are waiting ({0}). Type the name of the one you mean in "Device name".
+module.sunshine.pair.not-accepted = Sunshine did not accept the PIN. Check the digits and try again.
+module.sunshine.row.device.help = Allow or block this device. Unpairing removes it, and it has to be paired again.
+module.sunshine.device.disabled = Blocked
+module.sunshine.row.unpair.header = Unpair this device
+module.sunshine.row.unpair.description = Removes the device. It has to be paired again to stream.
+module.sunshine.button.unpair = Unpair
+module.sunshine.confirm.unpair = Unpair this device? It has to be paired again to stream.
+module.sunshine.unpair.done = The device was unpaired.
+module.sunshine.row.unpair-all.header = Unpair all devices
+module.sunshine.row.unpair-all.description = Removes every paired device.
+module.sunshine.button.unpair-all = Unpair all
+module.sunshine.confirm.unpair-all = Unpair every device? Each one has to be paired again to stream.
+module.sunshine.unpair.all-done = Every device was unpaired.
+
+# --- stream settings
+module.sunshine.category.video = Video
+module.sunshine.category.display = Display
+module.sunshine.category.input = Input
+module.sunshine.category.network = Network
+module.sunshine.row.save-settings.header = Save settings and restart Sunshine
+module.sunshine.row.save-settings.description = Writes only the settings you changed.
+module.sunshine.row.save-settings.help = Rigbay reads Sunshine's configuration again, changes only the settings you changed and keeps every other line as it was. It asks first and shows each change. Sunshine then restarts, which ends a stream that is running.
+module.sunshine.button.save-settings = Save and restart
+module.sunshine.row.discard-settings.header = Discard changes
+module.sunshine.button.discard = Discard
+module.sunshine.settings.no-changes = No changes
+module.sunshine.settings.pending = {0} change(s) not saved
+module.sunshine.settings.discarded = The changes were discarded.
+module.sunshine.save.done = Saved {0} change(s). Sunshine restarted.
+module.sunshine.restart.done = Sunshine restarted.
+module.sunshine.save.declined = Nothing was changed.
+
+module.sunshine.set.sunshine_name.header = Host name
+module.sunshine.set.sunshine_name.help = The name Moonlight shows for this PC. Empty uses the Windows computer name.
+module.sunshine.set.encoder.header = Video encoder
+module.sunshine.set.encoder.help = Which encoder makes the video. Automatic picks the best one for this PC; the others force it.
+module.sunshine.choice.encoder.auto = Automatic
+module.sunshine.choice.encoder.software = Software (CPU)
+module.sunshine.set.hevc_mode.header = HEVC (H.265) support
+module.sunshine.set.hevc_mode.help = Whether Sunshine offers HEVC to clients.
+module.sunshine.choice.hevc_mode.0 = Sunshine decides
+module.sunshine.choice.hevc_mode.1 = Do not offer
+module.sunshine.choice.hevc_mode.2 = Offer, 4:2:0 only
+module.sunshine.choice.hevc_mode.3 = Offer, with 10-bit (HDR)
+module.sunshine.set.av1_mode.header = AV1 support
+module.sunshine.set.av1_mode.help = Whether Sunshine offers AV1 to clients. Sunshine's web interface does not say whether this PC can encode AV1.
+module.sunshine.choice.av1_mode.0 = Sunshine decides
+module.sunshine.choice.av1_mode.1 = Do not offer
+module.sunshine.choice.av1_mode.2 = Offer, 4:2:0 only
+module.sunshine.choice.av1_mode.3 = Offer, with 10-bit (HDR)
+module.sunshine.set.nvenc_preset.header = NVIDIA encoder preset
+module.sunshine.set.nvenc_preset.help = Only used with the NVIDIA encoder. P1 is fastest, P7 gives the best quality for the bitrate.
+module.sunshine.set.nvenc_twopass.header = NVIDIA two-pass mode
+module.sunshine.set.nvenc_twopass.help = Only used with the NVIDIA encoder. Two passes improve quality and cost some speed.
+module.sunshine.choice.nvenc_twopass.disabled = Off (one pass)
+module.sunshine.choice.nvenc_twopass.quarter_res = Two passes, quarter resolution
+module.sunshine.choice.nvenc_twopass.full_res = Two passes, full resolution
+
+module.sunshine.set.dd_configuration_option.header = Display device configuration
+module.sunshine.set.dd_configuration_option.help = Whether Sunshine changes your display setup when a stream starts.
+module.sunshine.choice.dd_configuration_option.disabled = Do not change anything
+module.sunshine.choice.dd_configuration_option.verify_only = Only check the display is active
+module.sunshine.choice.dd_configuration_option.ensure_active = Make sure the display is active
+module.sunshine.choice.dd_configuration_option.ensure_primary = Make the display the primary one
+module.sunshine.choice.dd_configuration_option.ensure_only_display = Use only this display
+module.sunshine.set.dd_resolution_option.header = Display resolution
+module.sunshine.set.dd_resolution_option.help = Whether Sunshine sets the display to the client's resolution.
+module.sunshine.choice.dd_resolution_option.disabled = Do not change
+module.sunshine.choice.dd_resolution_option.auto = Use the client's resolution
+module.sunshine.choice.dd_resolution_option.manual = Use the resolution set in Sunshine
+module.sunshine.set.dd_refresh_rate_option.header = Display refresh rate
+module.sunshine.set.dd_refresh_rate_option.help = Whether Sunshine sets the display to the client's refresh rate.
+module.sunshine.choice.dd_refresh_rate_option.disabled = Do not change
+module.sunshine.choice.dd_refresh_rate_option.auto = Use the client's refresh rate
+module.sunshine.choice.dd_refresh_rate_option.manual = Use the rate set in Sunshine
+module.sunshine.set.dd_hdr_option.header = Display HDR
+module.sunshine.set.dd_hdr_option.help = Whether Sunshine turns HDR on the display on or off to match the client.
+module.sunshine.choice.dd_hdr_option.disabled = Do not change
+module.sunshine.choice.dd_hdr_option.auto = Match the client
+module.sunshine.set.dd_config_revert_delay.header = Wait before undoing display changes
+module.sunshine.set.dd_config_revert_delay.help = How long Sunshine waits after a stream ends before it puts the display back, in milliseconds.
+module.sunshine.set.output_name.header = Output display
+module.sunshine.set.output_name.help = Which display to capture. Empty uses the primary display. Sunshine's web page lists the display names.
+
+module.sunshine.set.gamepad.header = Emulated gamepad
+module.sunshine.set.gamepad.help = The kind of gamepad the client's controller appears as on this PC.
+module.sunshine.choice.gamepad.auto = Automatic
+module.sunshine.set.controller.header = Allow gamepad input
+module.sunshine.set.controller.help = Whether clients may use a gamepad.
+module.sunshine.set.keyboard.header = Allow keyboard input
+module.sunshine.set.keyboard.help = Whether clients may type on this PC.
+module.sunshine.set.mouse.header = Allow mouse input
+module.sunshine.set.mouse.help = Whether clients may move the mouse on this PC.
+
+module.sunshine.set.lan_encryption_mode.header = Encryption on the local network
+module.sunshine.set.lan_encryption_mode.help = Whether the stream is encrypted between this PC and a device on your own network.
+module.sunshine.choice.lan_encryption_mode.0 = Not encrypted
+module.sunshine.choice.lan_encryption_mode.1 = Encrypt if the client can
+module.sunshine.choice.lan_encryption_mode.2 = Always encrypt
+module.sunshine.set.wan_encryption_mode.header = Encryption over the internet
+module.sunshine.set.wan_encryption_mode.help = Whether the stream is encrypted between this PC and a device outside your network.
+module.sunshine.choice.wan_encryption_mode.0 = Not encrypted
+module.sunshine.choice.wan_encryption_mode.1 = Encrypt if the client can
+module.sunshine.choice.wan_encryption_mode.2 = Always encrypt
+module.sunshine.set.upnp.header = Open ports automatically (UPnP)
+module.sunshine.set.upnp.help = Whether Sunshine asks your router to open the streaming ports.
+module.sunshine.set.origin_web_ui_allowed.header = Who can open the web interface
+module.sunshine.set.origin_web_ui_allowed.help = Which computers may open Sunshine's web page. Be careful: allowing the internet exposes it to everyone.
+module.sunshine.choice.origin_web_ui_allowed.pc = Only this PC
+module.sunshine.choice.origin_web_ui_allowed.lan = Computers on the local network
+module.sunshine.choice.origin_web_ui_allowed.wan = Anyone, including the internet
+
+# --- apps
+module.sunshine.row.app-new.header = Add an app
+module.sunshine.row.app-name.header = Name
+module.sunshine.row.app-cmd.header = Command
+module.sunshine.row.app-cmd.description = The program Sunshine starts when a client opens this app. Empty is a desktop-only entry.
+module.sunshine.row.app-dir.header = Working folder
+module.sunshine.row.app-image.header = Image
+module.sunshine.row.app-prep-do.header = Prepare command (before the stream)
+module.sunshine.row.app-prep-do.description = Runs on this PC before the app starts. Only the first command is shown here.
+module.sunshine.row.app-prep-undo.header = Undo command (after the stream)
+module.sunshine.row.app-prep-admin.header = Run the prepare commands as administrator
+module.sunshine.row.app-detached.header = Detached command
+module.sunshine.row.app-detached.description = Starts next to the app and is not waited for. Only the first one is shown here.
+module.sunshine.row.app-admin.header = Run the app as administrator
+module.sunshine.row.app-admin.description = The app gets full control of this PC. Turn it on only for programs you trust.
+module.sunshine.row.app-extra.header = More entries
+module.sunshine.row.app-extra.description = This app has more prepare or detached commands than this page shows. They are kept as they are. Edit them on Sunshine's web page.
+module.sunshine.app.extra = {0} more command(s) kept unchanged
+module.sunshine.row.app-save.header = Save this app
+module.sunshine.button.app-save = Save
+module.sunshine.button.app-add = Add
+module.sunshine.row.app-delete.header = Delete this app
+module.sunshine.button.app-delete = Delete
+module.sunshine.app.new = Add the app {0}
+module.sunshine.app.edit = Change the app {0}
+module.sunshine.app.delete = Delete the app {0}
+module.sunshine.app.warn-elevated = This app runs as administrator: its command has full control of this PC.
+module.sunshine.app.saved = The app was saved.
+module.sunshine.app.bad-name = Give the app a name (up to 200 characters).
+module.sunshine.app.changed = Sunshine's app list changed in the meantime. It was reloaded: check it and try again.
+
+# --- status and actions
+module.sunshine.row.streaming.header = Streaming
+module.sunshine.row.streaming.description = 1 while at least one device is streaming, otherwise 0.
+module.sunshine.row.clients.header = Devices streaming
+module.sunshine.row.clients.description = How many devices stream right now.
+module.sunshine.row.paired.header = Paired devices
+module.sunshine.row.paired.description = How many devices are paired with Sunshine.
+module.sunshine.chart.streaming = Streaming
+module.sunshine.row.web.header = Sunshine web page
+module.sunshine.row.web.description = Opens Sunshine's own web page in your browser. The browser warns about its certificate, which Sunshine makes itself.
+module.sunshine.button.open-web = Open
+module.sunshine.web.ok = Opens https://localhost:{0}
+module.sunshine.web.no-password = Opens https://localhost:{0} (no password is set yet: set one there)
+module.sunshine.web.certificate = https://localhost:{0} does not show Sunshine's own certificate
+module.sunshine.web.unreachable = https://localhost:{0} does not answer
+module.sunshine.web.failed = https://localhost:{0} gave an unexpected answer
+module.sunshine.row.restart.header = Restart Sunshine
+module.sunshine.row.restart.description = Restarts Sunshine through its web interface. A stream that is running ends.
+module.sunshine.button.restart = Restart
+module.sunshine.row.close-app.header = Force close the running app
+module.sunshine.row.close-app.description = Closes the app a client started. Anything in it that is not saved is lost.
+module.sunshine.button.close-app = Close app
+module.sunshine.link.sunshine = Sunshine documentation
+module.sunshine.link.moonlight = Moonlight (the client)
+
+# --- metrics
+module.sunshine.metric.running = Sunshine running
+module.sunshine.metric.running.description = 1 while the Sunshine service is running, otherwise 0.
+module.sunshine.metric.streaming = Streaming
+module.sunshine.metric.streaming.description = 1 while at least one device is streaming, otherwise 0. It comes from Sunshine's own log.
+module.sunshine.metric.clients = Devices streaming
+module.sunshine.metric.clients.description = The number of devices that stream right now, from Sunshine's own log.
+module.sunshine.metric.paired = Paired devices
+module.sunshine.metric.paired.description = The number of devices paired with Sunshine. Only read while you are connected.
+
+# --- command line
+module.sunshine.cmd.status = Shows whether Sunshine is on, whether a device is streaming, and whether Rigbay is connected.
+module.sunshine.cmd.status-usage = rigbay sunshine status
+module.sunshine.cmd.status-service = Sunshine: {0} (start type: {1})
+module.sunshine.cmd.status-streaming = Streaming: {0} ({1} device(s))
+module.sunshine.cmd.status-no-log = Streaming: unknown (Sunshine's log cannot be read)
+module.sunshine.cmd.status-web = Web interface: https://localhost:{0}
+module.sunshine.cmd.status-access = Connected with a stored password: {0}
+module.sunshine.cmd.on = Turns Sunshine on by starting its Windows service. Asks first.
+module.sunshine.cmd.on-usage = rigbay sunshine on
+module.sunshine.cmd.off = Turns Sunshine off by stopping its Windows service. Asks first; a running stream ends.
+module.sunshine.cmd.off-usage = rigbay sunshine off
+module.sunshine.preview.turn-on = Starts the Windows service SunshineService.
+module.sunshine.preview.turn-off = Stops the Windows service SunshineService. A running stream ends.
+module.sunshine.cmd.already-on = Sunshine is already on. Nothing was changed.
+module.sunshine.cmd.already-off = Sunshine is already off. Nothing was changed.
+module.sunshine.cmd.turned-on = Sunshine is on.
+module.sunshine.cmd.turned-off = Sunshine is off.
+module.sunshine.cmd.turned-off-stream = Sunshine is off. The running stream ended.
+module.sunshine.cmd.not-running = The Game streaming module is not running.
+module.sunshine.cmd.busy = Sunshine is already changing state. Try again in a moment.
+module.sunshine.cmd.not-confirmed = Not confirmed. Nothing was changed.
+module.sunshine.cmd.failed = Sunshine could not be changed: {0}

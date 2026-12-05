@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0 (Unreleased)
+
+First version. Needs Rigbay 0.1.5 or newer (host API 0.1.4, `hostApi` `>=0.1.4 <0.2`). Written against Sunshine 2026.914.
+
+- Reads whether Sunshine is installed (the service `SunshineService`), where, and which port its web interface uses (`sunshine.conf`, with Sunshine's defaults when a key is missing). Not installed: the module says so and offers nothing.
+- On and off through the Windows service, a separate start-type switch, a tray item, an optional shortcut and the verbs `rigbay sunshine status|on|off`. Every change asks first and names the exact action; turning off says that a running stream ends.
+- Connect form (user name, masked password). Checked with one authenticated read, then stored sealed with Windows data protection for the current user in the module's data folder. Never in settings, logs, notes or shots. Forget deletes it.
+  Requests go only to `https://localhost:<web port>` and only when the server shows Sunshine's own certificate.
+- Pairing by PIN and device name (your own act, no verb), a list of paired devices with allow/block, unpair one and unpair all.
+- Curated stream settings (host name, encoder, HEVC and AV1 modes, NVENC preset and two-pass, display device options, output display, gamepad, input switches, encryption, UPnP, who may open the web interface). Save reads the
+  configuration again, changes only the keys you changed, posts the whole map back, asks first with each change, and restarts Sunshine through its API.
+- Apps: list, add, edit and delete, with the commands shown in plain text in the question. Restart Sunshine, Force close the running app, Open Sunshine web page.
+- Metrics `sunshine.running`, `sunshine.streaming` (1 while at least one client streams), `sunshine.clients`, `sunshine.paired`. Stream state comes from Sunshine's log. One notification when a device starts and one when the
+  last stops, with a page switch. The poll rate follows `MetricDemand` (fast 2 s, idle 15 s, background demand in between).
+- English and Vietnamese.
