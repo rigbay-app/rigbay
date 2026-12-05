@@ -4,7 +4,7 @@ When a game you chose runs, or a reading on the metrics bus holds (for example "
 A scene is what starts it (a game, or several programs, or a reading) plus an ordered list of steps; a step is one command of another module with its exact arguments (`xtu apply Gaming`, `steam-bypass on`,
 `recorder start`) and how it is undone.
 
-Module id `scenes`, group power, .NET 8, host API `>=0.1.4 <0.2` (it uses `IHostServices.Verbs`, `VerbPlan` and `CommandInfo`). Version 0.1.0, **not released**.
+Module id `scenes`, group power, .NET 8, host API `>=0.1.4 <0.2` (it uses `IHostServices.Verbs`, `VerbPlan` and `CommandInfo`). Version 0.1.1 (pre-release; 0.1.0 was the first release), needs Rigbay 0.1.5 or newer.
 
 ## The approval model, in plain words
 
