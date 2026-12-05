@@ -19,6 +19,14 @@ internal sealed class SceneView
     public ObservableValue<string> Name { get; } = new("");
     public ObservableValue<string> Games { get; } = new("");
     public ObservableValue<string> PickGame { get; } = new("");
+
+    // the trigger: programs (the rows above) or a reading
+    public ObservableValue<string> Trigger { get; } = new(TriggerKind.Programs);
+    public ObservableValue<string> Metric { get; } = new("");
+    public ObservableValue<string> PickMetric { get; } = new("");
+    public ObservableValue<string> Compare { get; } = new(Comparison.Above);
+    public ObservableValue<string> Value { get; } = new("1");
+    public ObservableValue<string> Now { get; } = new("");
     public ObservableValue<bool> CanApprove { get; } = new(false);
     public ObservableValue<bool> CanRevoke { get; } = new(false);
     public ObservableValue<bool> CanRun { get; } = new(false);
@@ -43,6 +51,7 @@ internal sealed partial class ScenesRuntime
     private ObservableValue<LocalisedText> _summary = null!;
     private IReadOnlyList<string> _programs = Array.Empty<string>();
     private string? _builtKey;
+    private IReadOnlyList<MetricInfo> _metrics = Array.Empty<MetricInfo>();
 
     private void CreateRows()
     {
@@ -116,6 +125,69 @@ internal sealed partial class ScenesRuntime
             AfterChange();
         };
 
+        view.Trigger.Changed += () =>
+        {
+            if (_own) return;
+            string chosen = view.Trigger.Value == TriggerKind.Reading ? TriggerKind.Reading : TriggerKind.Programs;
+            lock (_state) { var s = Find(id); if (s is null) return; s.Trigger = chosen; Save(); State(id).BadInput = ""; }
+            view.Expanded = true;
+            AfterChange();
+        };
+
+        view.Metric.Changed += () =>
+        {
+            if (_own) return;
+            string text = view.Metric.Value;
+            var normal = Readings.Normalise(text);
+            lock (_state)
+            {
+                var st = State(id);
+                var s = Find(id);
+                if (s is null) return;
+                if (normal is null && text.Trim().Length > 0) { st.BadInput = text.Trim(); st.BadInputKey = "attention.bad-metric"; }
+                else { st.BadInput = ""; s.Metric = normal ?? ""; Save(); SetOwn(view.PickMetric, KnownMetric(s.Metric)); }
+            }
+            AfterChange();
+        };
+
+        view.PickMetric.Changed += () =>
+        {
+            if (_own || view.PickMetric.Value.Length == 0) return;
+            string pick = view.PickMetric.Value;
+            lock (_state)
+            {
+                var s = Find(id);
+                if (s is null || Readings.Normalise(pick) is not { } n) return;
+                s.Metric = n; Save();
+                State(id).BadInput = "";
+                SetOwn(view.Metric, n);
+            }
+            AfterChange();
+        };
+
+        view.Compare.Changed += () =>
+        {
+            if (_own || !Comparison.IsValid(view.Compare.Value)) return;
+            lock (_state) { var s = Find(id); if (s is null) return; s.Compare = view.Compare.Value; Save(); }
+            AfterChange();
+        };
+
+        view.Value.Changed += () =>
+        {
+            if (_own) return;
+            string text = view.Value.Value;
+            var parsed = ParseNumber(text);
+            lock (_state)
+            {
+                var st = State(id);
+                var s = Find(id);
+                if (s is null) return;
+                if (parsed is null) { st.BadInput = text.Trim(); st.BadInputKey = "attention.bad-value"; }
+                else { st.BadInput = ""; s.Value = parsed.Value; Save(); }
+            }
+            AfterChange();
+        };
+
         view.AddModule.Changed += () => { if (_own) return; view.Expanded = true; SetOwn(view.AddVerb, ""); ResetDraft(view); _host.RequestPageRefresh(); };
         view.AddVerb.Changed += () =>
         {
@@ -147,6 +219,21 @@ internal sealed partial class ScenesRuntime
         if (result.Count > SceneRules.MaxGames) { bad = $">{SceneRules.MaxGames}"; return null; }
         return result;
     }
+
+    /// <summary>A number typed by the owner: in their own culture first, then with a dot. Null for anything else (and for NaN or infinity).</summary>
+    internal static double? ParseNumber(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) return null;
+        foreach (var culture in new[] { CultureInfo.CurrentCulture, CultureInfo.InvariantCulture })
+            if (double.TryParse(t, NumberStyles.Float, culture, out var v) && double.IsFinite(v)) return v;
+        return null;
+    }
+
+    /// <summary>The id when the catalogue lists it (the picker then shows it as chosen), else empty (a typed id nobody publishes yet stays free text).</summary>
+    private string KnownMetric(string metric) => _metrics.Any(m => m.Id.Value == metric) ? metric : "";
+
+    private static string NumberText(double value) => value.ToString("0.####", CultureInfo.CurrentCulture);
 
     private static void SetOwn<T>(ObservableValue<T> value, T next)
     {
@@ -213,6 +300,10 @@ internal sealed partial class ScenesRuntime
                 var view = EnsureView(scene);
                 SetOwn(view.Name, scene.Name);
                 SetOwn(view.Games, string.Join(", ", scene.Games));
+                SetOwn(view.Trigger, scene.Trigger);
+                SetOwn(view.Metric, scene.Metric);
+                SetOwn(view.Compare, Comparison.IsValid(scene.Compare) ? scene.Compare : Comparison.Above);
+                SetOwn(view.Value, NumberText(scene.Value));
                 SetOwn(view.Enabled, scene.Enabled);
             }
     }
@@ -229,13 +320,50 @@ internal sealed partial class ScenesRuntime
 
     private string When(DateTimeOffset t) => t.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
 
+    private static bool IsReading(SceneSettings scene) => scene.Trigger == TriggerKind.Reading;
+
+    /// <summary>The name of a reading as the owner knows it: the catalogue's label when the bus has described it, else the id.</summary>
+    private string ReadingLabel(string metric)
+    {
+        try { if (MetricId.IsValid(metric) && _host.Metrics.GetMetricInfo(new MetricId(metric)) is { Label.Length: > 0 } info) return info.Label; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _host.Log.Warn("scenes: reading the catalogue failed: " + ex.Message); }
+        return metric;
+    }
+
+    /// <summary>"while Game streaming at or above 1": what the scene lives by.</summary>
+    private string WhileText(SceneSettings scene) =>
+        _host.Localisation.F("trigger.while", scene.Metric.Length == 0 ? "?" : ReadingLabel(scene.Metric), _host.Localisation.T(Readings.ComparisonKey(scene.Compare)), NumberText(scene.Value));
+
+    /// <summary>The trigger in one phrase, for the verbs: "programs: game.exe" or "while sunshine.streaming at or above 1".</summary>
+    internal string TriggerText(SceneSettings scene) =>
+        IsReading(scene) ? WhileText(scene) : _host.Localisation.F("trigger.programs", string.Join(", ", scene.Games));
+
+    /// <summary>The live reading for the page and the status verb: "1 (read 3 s ago)", "no data from x".</summary>
+    internal string ReadingNowText(SceneSettings scene, SceneState st)
+    {
+        var loc = _host.Localisation;
+        return st.Reading switch
+        {
+            ReadingState.Holds or ReadingState.NotHolding when st.ReadingValue is { } v =>
+                loc.F("reading.now", NumberText(v), st.ReadingAt is { } at ? Math.Max(0, (int)Math.Round((_deps.Now() - at).TotalSeconds)) : 0),
+            ReadingState.NoData => loc.F("reading.none", scene.Metric),
+            _ => loc.T("reading.unread"),
+        };
+    }
+
     private LocalisedText LineOf(SceneSettings scene, SceneState st)
     {
+        bool reading = IsReading(scene);
         if (st.RunId is not null)
         {
             if (st.EndFailed) return LocalisedText.Of("line.undo-failed");
             if (st.Manual) return LocalisedText.Of("line.running-manual", Clock(st.RunStarted));
             if (st.WaitingFor.Length > 0) return LocalisedText.Of("line.waiting", st.WaitingFor);
+            if (reading)
+            {
+                if (st.Missing is not null) return st.Reading == ReadingState.NoData ? LocalisedText.Of("line.closing-nodata", scene.Metric) : LocalisedText.Of("line.closing-reading", WhileText(scene));
+                return LocalisedText.Of("line.running-reading", Clock(st.RunStarted), WhileText(scene));
+            }
             if (st.Missing is not null) return LocalisedText.Of("line.closing", st.RunGame);
             return LocalisedText.Of("line.running", Clock(st.RunStarted), st.RunGame);
         }
@@ -253,12 +381,13 @@ internal sealed partial class ScenesRuntime
             };
         }
         if (st.Block != BlockKind.None) return LocalisedText.Of("line.blocked", Why(st.Block));
+        if (reading) return st.Reading == ReadingState.NoData ? LocalisedText.Of("line.nodata", scene.Metric) : LocalisedText.Of("line.armed-reading", WhileText(scene));
         return LocalisedText.Of("line.armed", string.Join(", ", scene.Games));
     }
 
     private LocalisedText AttentionOf(SceneSettings scene, SceneState st)
     {
-        if (st.BadInput.Length > 0) return LocalisedText.Of("attention.bad-game", st.BadInput);
+        if (st.BadInput.Length > 0) return LocalisedText.Of(st.BadInputKey, st.BadInput);
         if (st.RunId is not null && st.EndFailed) return LocalisedText.Of("attention.undo-failed", st.RunId, scene.LastDetail);
         if (st.Block != BlockKind.None && st.Block != BlockKind.Stopped) return LocalisedText.Of("attention.blocked", Why(st.Block), st.BlockDetail);
         if (st.Block == BlockKind.Stopped) return LocalisedText.Of("attention.stopped");
@@ -275,9 +404,11 @@ internal sealed partial class ScenesRuntime
         return default;
     }
 
-    private string LastOf(SceneSettings scene)
+    private string LastOf(SceneSettings scene, SceneState st)
     {
         var loc = _host.Localisation;
+        // an open run is the latest thing that happened: never "Never ran" (or an older result) next to "Running since"
+        if (st.RunId is not null) return loc.F("last.running", Clock(st.RunStarted));
         if (scene.LastAt is not { } at || scene.LastKind.Length == 0) return loc.T("last.none");
         return scene.LastKind switch
         {
@@ -311,7 +442,8 @@ internal sealed partial class ScenesRuntime
             var attention = AttentionOf(scene, st);
             view.Attention.Value = attention;
             view.AttentionOpen.Value = !attention.IsEmpty;
-            view.Last.Value = LastOf(scene);
+            view.Last.Value = LastOf(scene, st);
+            view.Now.Value = ReadingNowText(scene, st);
             if (!st.Approving) SetOwn(view.Enabled, scene.Enabled);
             view.CanApprove.Value = valid && !st.Approving && !approved;
             view.CanRevoke.Value = scene.ApprovedFingerprint.Length > 0 || st.Approval.State is PlanApprovalState.Approved;
@@ -333,12 +465,19 @@ internal sealed partial class ScenesRuntime
             foreach (var s in _s.Scenes)
             {
                 var v = _views.GetValueOrDefault(s.Id);
-                parts.Add(s.Id + "|" + s.Name + "|" + string.Join(">", s.Steps.Select(x => ScenePlans.Line(x) + "/" + x.Undo + "/" + ScenePlans.UndoLine(x))) + "|" + v?.AddModule.Value + "|" + v?.AddVerb.Value + "|" + v?.AttentionOpen.Value);
+                parts.Add(s.Id + "|" + s.Name + "|" + s.Trigger + "|" + string.Join(">", s.Steps.Select(x => ScenePlans.Line(x) + "/" + x.Undo + "/" + ScenePlans.UndoLine(x))) + "|" + v?.AddModule.Value + "|" + v?.AddVerb.Value + "|" + v?.AttentionOpen.Value);
             }
         var verbs = PlanVerbs();
         parts.Add(string.Join(",", verbs.Select(x => x.ModuleId + "/" + x.Verb)));
         parts.Add(string.Join(",", _programs));
+        parts.Add(string.Join(",", _metrics.Select(m => m.Id.Value)));
         return string.Join("\n", parts);
+    }
+
+    private void RefreshMetrics()
+    {
+        try { _metrics = _host.Metrics.GetAllMetricInfo(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _host.Log.Warn("scenes: reading the catalogue failed: " + ex.Message); }
     }
 
     private void RefreshPrograms()
@@ -442,6 +581,8 @@ internal sealed partial class ScenesRuntime
     {
         var loc = _host.Localisation;
         _builtKey = null;
+        RefreshMetrics();
+        lock (_state) foreach (var s in _s.Scenes) SetOwn(EnsureView(s).PickMetric, KnownMetric(s.Metric));
         RefreshTexts();
         List<SceneSettings> scenes;
         lock (_state) scenes = _s.Scenes.Select(s => s.Clone()).ToList();
@@ -468,14 +609,28 @@ internal sealed partial class ScenesRuntime
             {
                 new ValueRow("row.last.header", view.Last),
                 new TextRow("row.name.header", view.Name) { MaxLength = SceneRules.MaxNameLength },
-                new TextRow("row.games.header", view.Games) { PlaceholderKey = "row.games.placeholder", HelpKey = "row.games.help" },
+                new ChoiceRow("row.trigger.header", new[] { new ChoiceOption(TriggerKind.Programs, "opt.trigger-programs"), new ChoiceOption(TriggerKind.Reading, "opt.trigger-reading") }, view.Trigger) { HelpKey = "row.trigger.help" },
             });
 
-            var programs = _programs.Where(p => !scene.Games.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
-            var pick = new List<ChoiceOption> { new("", "opt.pick-program") };
-            pick.AddRange(programs.Select(p => new ChoiceOption(p, Lit(p))));
-            children.Add(new ChoiceRow("row.pick.header", pick, view.PickGame) { HelpKey = "row.pick.help" });
-            children.Add(new ButtonRow("row.refresh.header", "button.refresh", _ => { Track(() => { RefreshPrograms(); AfterChange(); _host.RequestPageRefresh(); }, "refreshing the programs"); return Task.FromResult(ActionResult.Ok()); }));
+            if (IsReading(scene))
+            {
+                var readings = new List<ChoiceOption> { new("", "opt.pick-reading") };
+                foreach (var info in _metrics) readings.Add(new ChoiceOption(info.Id.Value, Lit(info.OwnerModuleId + " · " + info.Label + " (" + info.Id.Value + ")")));
+                children.Add(new ChoiceRow("row.pick-reading.header", readings, view.PickMetric) { HelpKey = "row.pick-reading.help" });
+                children.Add(new TextRow("row.metric.header", view.Metric) { PlaceholderKey = "row.metric.placeholder", HelpKey = "row.metric.help" });
+                children.Add(new ChoiceRow("row.compare.header", new[] { new ChoiceOption(Comparison.Above, "cmp.above"), new ChoiceOption(Comparison.Below, "cmp.below"), new ChoiceOption(Comparison.Equal, "cmp.equals") }, view.Compare));
+                children.Add(new TextRow("row.value.header", view.Value) { PlaceholderKey = "row.value.placeholder" });
+                children.Add(new ValueRow("row.now.header", view.Now));
+            }
+            else
+            {
+                children.Add(new TextRow("row.games.header", view.Games) { PlaceholderKey = "row.games.placeholder", HelpKey = "row.games.help" });
+                var programs = _programs.Where(p => !scene.Games.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
+                var pick = new List<ChoiceOption> { new("", "opt.pick-program") };
+                pick.AddRange(programs.Select(p => new ChoiceOption(p, Lit(p))));
+                children.Add(new ChoiceRow("row.pick.header", pick, view.PickGame) { HelpKey = "row.pick.help" });
+                children.Add(new ButtonRow("row.refresh.header", "button.refresh", _ => { Track(() => { RefreshPrograms(); AfterChange(); _host.RequestPageRefresh(); }, "refreshing the programs"); return Task.FromResult(ActionResult.Ok()); }));
+            }
 
             for (int i = 0; i < scene.Steps.Count; i++)
             {

@@ -20,7 +20,7 @@ internal sealed partial class ScenesRuntime
         var scenes = Snapshot();
         if (scenes.Count == 0) return loc.T("cmd.list.none");
         return string.Join(Environment.NewLine, scenes.Select(s =>
-            loc.F("cmd.list.line", s.Id, s.Name, loc.Resolve(LineOf(s, State(s.Id))), string.Join(", ", s.Games), s.Steps.Count)));
+            loc.F("cmd.list.line", s.Id, s.Name, loc.Resolve(LineOf(s, State(s.Id))), TriggerText(s), s.Steps.Count)));
     }
 
     internal string StatusText()
@@ -29,6 +29,8 @@ internal sealed partial class ScenesRuntime
         var scenes = Snapshot();
         int armed = scenes.Count(s => IsArmed(s));
         var lines = new List<string> { loc.F("cmd.status.head", scenes.Count, armed, Polling ? loc.T("cmd.status.polling") : loc.T("cmd.status.not-polling")) };
+        foreach (var s in scenes)
+            lines.Add(IsReading(s) ? loc.F("cmd.status.scene-reading", s.Name, TriggerText(s), ReadingNowText(s, State(s.Id))) : loc.F("cmd.status.scene", s.Name, TriggerText(s)));
         foreach (var s in scenes)
         {
             var st = State(s.Id);

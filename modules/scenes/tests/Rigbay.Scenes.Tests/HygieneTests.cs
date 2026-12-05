@@ -102,7 +102,12 @@ public class HygieneTests
         Assert.DoesNotContain("Access = VerbAccess.Writes", code);      // it declares no write of its own (it only reads other modules' declarations)
         Assert.DoesNotContain("Hotkeys.", code);
         Assert.DoesNotContain("Tray.", code);
-        Assert.DoesNotContain("Metrics.", code);
+        // it reads the bus (SubscribeBackground, Latest, the catalogue) and never publishes, describes, withdraws or asks as a reader
+        foreach (var call in Regex.Matches(code, @"Metrics\.(\w+)").Select(m => m.Groups[1].Value).Distinct())
+            Assert.Contains(call, new[] { "GetAllMetricInfo", "GetMetricInfo" });
+        foreach (var call in Regex.Matches(code, @"_bus\.(\w+)").Select(m => m.Groups[1].Value).Distinct())
+            Assert.Contains(call, new[] { "SubscribeBackground", "Latest" });
+        Assert.DoesNotMatch(new Regex(@"\.(Subscribe|Publish|Withdraw|Describe)\("), code);
         Assert.DoesNotContain("Approval.ConfirmAsync", code);      // the host's plan dialog is the only question
         Assert.DoesNotContain("HardwareEffect(", code);
     }
@@ -200,7 +205,7 @@ public class HygieneTests
     {
         var en = FakeLocalisation.Load("en");
         var found = new SortedSet<string>();
-        foreach (Match m in Regex.Matches(AllCode, @"""((?:row|group|info|line|attention|problem|block|toast|last|verb|err|msg|step|opt|button|confirm|summary|cmd|plan|probe|duration|default)[.\-][a-z0-9.\-]+|default-name)"""))
+        foreach (Match m in Regex.Matches(AllCode, @"""((?:row|group|info|line|attention|problem|block|toast|last|verb|err|msg|step|opt|button|confirm|summary|cmd|plan|probe|duration|default|cmp|trigger|reading)[.\-][a-z0-9.\-]+|default-name)"""))
             found.Add(m.Groups[1].Value);
         Assert.True(found.Count > 60, "found " + found.Count);
         foreach (var key in found) Assert.True(en.ContainsKey("module.scenes." + key), $"missing key {key}");

@@ -3,7 +3,7 @@
 @name = Tiếng Việt
 
 module.scenes.name = Kịch bản game
-module.scenes.description = Khi một game bạn chọn đang chạy, tự chạy các lệnh của module khác mà bạn đã duyệt một lần, và trả mọi thứ về như cũ khi game kết thúc.
+module.scenes.description = Khi một game bạn chọn đang chạy, hoặc một số đo đạt điều kiện, tự chạy các lệnh của module khác mà bạn đã duyệt một lần, và trả mọi thứ về như cũ khi game kết thúc.
 
 # --- probe
 module.scenes.probe.not-windows = Kịch bản game cần Windows.
@@ -19,11 +19,11 @@ module.scenes.row.add.description = Kịch bản mới ở trạng thái tắt c
 module.scenes.button.add = Thêm
 module.scenes.info.how.header = Kịch bản hoạt động thế nào
 module.scenes.info.how.description = Bạn duyệt mỗi kịch bản một lần; sau đó nó tự chạy.
-module.scenes.info.how.help = Kịch bản là danh sách lệnh của các module khác cùng các chương trình kích hoạt nó. Khi bạn bật, Rigbay hỏi một câu liệt kê từng bước: lệnh, nó thay đổi gì và hoàn tác ra sao. Sau khi bạn duyệt, các bước chạy mỗi khi một trong các chương trình khởi động, mỗi lần chạy đều có thông báo, và các bước được hoàn tác vài giây sau khi chương trình cuối cùng đã đóng. Đổi bất cứ thứ gì trong kịch bản (chương trình, bước, tham số) thì nó hỏi lại. Khi có kịch bản đang bật, Rigbay xem danh sách chương trình đang chạy mỗi 5 giây.
+module.scenes.info.how.help = Kịch bản là danh sách lệnh của các module khác cùng điều kiện kích hoạt nó: chương trình đang chạy, hoặc một số đo trên bus (ví dụ "đang stream game"). Khi bạn bật, Rigbay hỏi một câu liệt kê từng bước: lệnh, nó thay đổi gì và hoàn tác ra sao. Sau khi bạn duyệt, các bước chạy mỗi khi một trong các chương trình khởi động (hoặc số đo bắt đầu đạt điều kiện), mỗi lần chạy đều có thông báo, và các bước được hoàn tác 10 giây sau khi chương trình cuối cùng đã đóng (hoặc số đo hết đạt điều kiện, hoặc không có dữ liệu). Đổi bất cứ thứ gì trong kịch bản (chương trình, số đo, giới hạn, bước, tham số) thì nó hỏi lại. Khi có kịch bản đang bật, Rigbay xem danh sách chương trình đang chạy, hoặc hỏi số đo, mỗi 5 giây; kịch bản đang tắt thì không hỏi gì.
 module.scenes.info.empty.header = Chưa có kịch bản
 module.scenes.info.empty.description = Thêm một kịch bản, chọn chương trình và các bước.
 module.scenes.info.attention.header = Cần chú ý
-module.scenes.row.enabled.header = Chạy khi chương trình khởi động
+module.scenes.row.enabled.header = Tự chạy
 module.scenes.row.last.header = Lần chạy gần nhất
 module.scenes.row.name.header = Tên
 module.scenes.row.games.header = Chương trình
@@ -34,9 +34,32 @@ module.scenes.row.pick.help = Liệt kê các chương trình đang có cửa s�
 module.scenes.opt.pick-program = Chọn chương trình
 module.scenes.row.refresh.header = Xem lại
 module.scenes.button.refresh = Làm mới danh sách
+# --- điều kiện bắt đầu: chương trình hoặc một số đo
+module.scenes.row.trigger.header = Bắt đầu khi
+module.scenes.row.trigger.help = Chương trình chạy: kịch bản chạy khi một trong các chương trình đang chạy. Số đo đạt điều kiện: kịch bản chạy khi một số đo trên bus so sánh đúng như bạn đặt (ví dụ sunshine.streaming từ 1 trở lên). Cả hai trường hợp đều được trả về như cũ sau 10 giây kể từ khi điều kiện hết; số đo không có dữ liệu coi như đã hết. Đổi điều kiện bắt đầu thì phải duyệt lại.
+module.scenes.opt.trigger-programs = Một chương trình chạy
+module.scenes.opt.trigger-reading = Một số đo đạt điều kiện
+module.scenes.row.pick-reading.header = Chọn số đo
+module.scenes.row.pick-reading.help = Liệt kê các số đo mà module đang công bố. Số đo chưa có trong danh sách thì gõ ở hàng kế tiếp.
+module.scenes.opt.pick-reading = Chọn một số đo
+module.scenes.row.metric.header = Mã số đo
+module.scenes.row.metric.placeholder = sunshine.streaming
+module.scenes.row.metric.help = Mã của số đo: chữ thường, chữ số và dấu chấm (cpu.temp). Có thể là mã chưa module nào công bố; khi đó kịch bản báo "không có dữ liệu".
+module.scenes.row.compare.header = So sánh
+module.scenes.row.value.header = Giá trị
+module.scenes.row.value.placeholder = 1
+module.scenes.row.now.header = Số đo hiện tại
+module.scenes.cmp.above = lớn hơn hoặc bằng
+module.scenes.cmp.below = nhỏ hơn hoặc bằng
+module.scenes.cmp.equals = bằng
+module.scenes.trigger.while = khi {0} {1} {2}
+module.scenes.trigger.programs = chương trình: {0}
+module.scenes.reading.now = {0} (đọc cách đây {1} giây)
+module.scenes.reading.none = không có dữ liệu từ {0}
+module.scenes.reading.unread = chưa đọc
 
 # --- steps
-module.scenes.opt.step-keep = Giữ nguyên
+module.scenes.opt.step-keep = Sửa bước này...
 module.scenes.opt.step-up = Lên trên
 module.scenes.opt.step-down = Xuống dưới
 module.scenes.opt.step-remove = Xóa
@@ -92,6 +115,11 @@ module.scenes.line.closing = {0} đã đóng; sắp trả mọi thứ về như 
 module.scenes.line.waiting = Chờ {0} kết thúc trước
 module.scenes.line.undo-failed = Không hoàn tác hết được
 module.scenes.line.blocked = Không chạy: {0}
+module.scenes.line.armed-reading = Đang chờ {0}
+module.scenes.line.nodata = Không có dữ liệu từ {0}
+module.scenes.line.running-reading = Đang chạy từ {0}, {1}
+module.scenes.line.closing-reading = Số đo không còn đạt điều kiện; sắp trả mọi thứ về như cũ
+module.scenes.line.closing-nodata = Không có dữ liệu từ {0}; sắp trả mọi thứ về như cũ
 
 module.scenes.attention.bad-game = "{0}" không phải tên chương trình (dùng game.exe hoặc đường dẫn đầy đủ tới tệp .exe).
 module.scenes.attention.undo-failed = Một số thay đổi chưa hoàn tác được (lần chạy {0}). {1} Bấm Dừng để thử lại, hoặc chạy: rigbay plans undo {0}
@@ -101,6 +129,8 @@ module.scenes.attention.problem = {0}
 module.scenes.attention.declined = Bạn chưa duyệt nên nó vẫn tắt.
 module.scenes.attention.untrusted = Rigbay không tin được nơi lưu các lần duyệt nên không thể duyệt gì: {0}
 module.scenes.attention.unavailable = Chưa thể duyệt: {0}
+module.scenes.attention.bad-metric = "{0}" không phải mã số đo (chữ thường, chữ số và dấu chấm, như cpu.temp).
+module.scenes.attention.bad-value = "{0}" không phải là số.
 
 module.scenes.problem.noname = Hãy đặt tên cho kịch bản.
 module.scenes.problem.badid = Mã của kịch bản không hợp lệ.
@@ -111,6 +141,9 @@ module.scenes.problem.nosteps = Thêm ít nhất một bước.
 module.scenes.problem.toomanysteps = Một kịch bản có tối đa 8 bước.
 module.scenes.problem.badstep = Có một bước không hợp lệ.
 module.scenes.problem.badundo = Có bước có cách hoàn tác không hợp lệ.
+module.scenes.problem.badmetric = Chọn hoặc gõ một số đo.
+module.scenes.problem.badcompare = Phép so sánh không hợp lệ.
+module.scenes.problem.badvalue = Giá trị không phải là số.
 
 module.scenes.block.needsapproval = lần duyệt không còn hiệu lực
 module.scenes.block.changed = nó đã đổi kể từ khi bạn duyệt
@@ -123,6 +156,7 @@ module.scenes.block.cancelled = nó đã bị hủy
 module.scenes.toast.not-run = Kịch bản không chạy: {0}.
 
 module.scenes.last.none = Chưa chạy lần nào
+module.scenes.last.running = Đang chạy (từ {0})
 module.scenes.last.ran = {0}: đã chạy {1} rồi hoàn tác
 module.scenes.last.failed = {0}: một bước thất bại; các bước trước đã được hoàn tác. {1}
 module.scenes.last.refused = {0}: không chạy. {1}
@@ -160,12 +194,12 @@ module.scenes.msg.revoked = Đã rút lại lần duyệt.
 # --- tóm tắt và lệnh
 module.scenes.summary.none = Chưa có kịch bản
 module.scenes.summary.idle = {0} kịch bản, chưa cái nào sẵn sàng
-module.scenes.summary.armed = Bật {0}/{1}, đang chờ game
+module.scenes.summary.armed = Bật {0}/{1}, đang chờ để chạy
 module.scenes.summary.running = Đang chạy: {1}
 module.scenes.cmd.list = Liệt kê các kịch bản và trạng thái.
 module.scenes.cmd.list.usage = scenes list
 module.scenes.cmd.list.none = Chưa có kịch bản.
-module.scenes.cmd.list.line = {0} · {1} · {2} · chương trình: {3} · {4} bước
+module.scenes.cmd.list.line = {0} · {1} · {2} · {3} · {4} bước
 module.scenes.cmd.status = Cho biết bao nhiêu kịch bản đang bật và cái nào đang chạy.
 module.scenes.cmd.status.usage = scenes status
 module.scenes.cmd.status.head = {0} kịch bản, {1} đang bật và đã duyệt; danh sách tiến trình: {2}
@@ -173,3 +207,5 @@ module.scenes.cmd.status.polling = đọc mỗi 5 giây
 module.scenes.cmd.status.not-polling = không đọc (chưa bật cái nào)
 module.scenes.cmd.status.run = Đang chạy: {0} từ {1} ({2}), lần chạy {3}
 module.scenes.cmd.status.manual = chạy thử
+module.scenes.cmd.status.scene = {0} · {1}
+module.scenes.cmd.status.scene-reading = {0} · {1} · {2}

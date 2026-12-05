@@ -36,8 +36,16 @@ internal sealed class SceneState
     /// <summary>The last answer of the host to a request for approval, for the page.</summary>
     public PlanApproval? LastAnswer { get; set; }
 
-    /// <summary>The words of the last thing the owner typed that was refused (a program name), for the page.</summary>
+    /// <summary>The words of the last thing the owner typed that was refused (a program name, a metric id, a number), for the page.</summary>
     public string BadInput { get; set; } = "";
+
+    /// <summary>The language key that says what <see cref="BadInput"/> was refused for.</summary>
+    public string BadInputKey { get; set; } = "attention.bad-game";
+
+    /// <summary>For a reading scene: what the last look at the reading found, and the value when it was fresh.</summary>
+    public ReadingState Reading { get; set; }
+    public double? ReadingValue { get; set; }
+    public DateTimeOffset? ReadingAt { get; set; }
 }
 
 /// <summary>
@@ -59,6 +67,8 @@ internal sealed partial class ScenesRuntime
     private volatile bool _started;
     private bool _hooked;
     private int _tickBusy;
+    private ReadingFeed? _feed;
+    private readonly HashSet<string> _adoptWant = new(StringComparer.Ordinal);   // readings needed only to decide about an interrupted run, at start
 
     [ThreadStatic] private static bool _own;
 
@@ -84,6 +94,7 @@ internal sealed partial class ScenesRuntime
         _host.PageVisible.Changed += OnPageVisible;
         Verbs.Changed += OnVerbsChanged;
         _hooked = true;
+        _feed = new ReadingFeed(_host.Metrics, _host.Log, _deps.Poll, _deps.Now);
         RefreshTexts();
         Track(StartupAsync, "start");
     }
@@ -96,6 +107,7 @@ internal sealed partial class ScenesRuntime
         _started = true;
         RefreshTexts();
         UpdatePolling();
+        UpdateReadings();
     }
 
     public void Stop()
@@ -109,6 +121,7 @@ internal sealed partial class ScenesRuntime
             _hooked = false;
         }
         lock (_state) { _ticker?.Dispose(); _ticker = null; }
+        _feed?.Dispose();
 
         // Turning the module off (or closing Rigbay) puts back what an open scene changed: nothing would manage it afterwards. If that cannot be done in the time
         // the host gives Shutdown, the host's journal keeps the run and the next start adopts or ends it (and `rigbay plans undo` works without this module).
@@ -166,6 +179,9 @@ internal sealed partial class ScenesRuntime
             scene.Games ??= new();
             scene.Steps ??= new();
             scene.Name ??= "";
+            scene.Metric = (scene.Metric ?? "").Trim();
+            scene.Compare ??= "";
+            if (scene.Trigger != TriggerKind.Reading) scene.Trigger = TriggerKind.Programs;   // an unknown word is the default, which also makes its fingerprint differ
             foreach (var step in scene.Steps)
             {
                 step.Args ??= new();
@@ -317,6 +333,26 @@ internal sealed partial class ScenesRuntime
         }
     }
 
+    /// <summary>
+    /// Asks the bus for the readings of the scenes that need them: a reading scene that is switched on and approved, or has an open run (the same test as the poll), and the
+    /// readings an interrupted run waits for at start. Everything else is dropped, so a scene that is off asks nobody for anything.
+    /// </summary>
+    private void UpdateReadings()
+    {
+        var feed = _feed;
+        if (feed is null || _stopping) return;
+        HashSet<string> want;
+        lock (_state)
+        {
+            want = _s.Scenes.Where(s => s.Trigger == TriggerKind.Reading && Readings.IsStoredMetric(s.Metric) && (IsArmed(s) || State(s.Id).RunId is not null)).Select(s => s.Metric).ToHashSet(StringComparer.Ordinal);
+            want.UnionWith(_adoptWant);
+        }
+        feed.Want(want);
+    }
+
+    /// <summary>The readings being asked for now (tests).</summary>
+    internal IReadOnlyCollection<string> AskedReadings => _feed?.Asked ?? Array.Empty<string>();
+
     /// <summary>Whether the poll is running (tests).</summary>
     internal bool Polling { get { lock (_state) return _ticker is not null; } }
 
@@ -346,15 +382,26 @@ internal sealed partial class ScenesRuntime
         var scenes = Snapshot();
         var wanted = scenes.Where(s => IsArmed(s) || State(s.Id).RunId is not null).ToList();
         foreach (var s in scenes) State(s.Id).WaitingFor = "";
+        foreach (var s in scenes.Where(s => !wanted.Contains(s))) State(s.Id).Reading = ReadingState.Unknown;
         if (wanted.Count == 0) return;
 
-        var names = wanted.SelectMany(s => s.Games.Select(Games.FileName)).Distinct().ToList();
-        bool withPath = wanted.Any(s => s.Games.Any(Games.HasPath));
+        UpdateReadings();
+        var programScenes = wanted.Where(s => s.Trigger != TriggerKind.Reading).ToList();
+        var names = programScenes.SelectMany(s => s.Games.Select(Games.FileName)).Distinct().ToList();
+        bool withPath = programScenes.Any(s => s.Games.Any(Games.HasPath));
         IReadOnlyList<RunningProgram> found = Array.Empty<RunningProgram>();
-        try { found = _deps.Processes.Find(names, withPath); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _host.Log.Warn("scenes: reading the process list failed: " + ex.Message); }
+        if (names.Count > 0)
+        {
+            try { found = _deps.Processes.Find(names, withPath); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _host.Log.Warn("scenes: reading the process list failed: " + ex.Message); }
+        }
 
-        string? GameOf(SceneSettings s) => found.Where(p => s.Games.Any(g => Games.Matches(g, p))).Select(p => p.Name).FirstOrDefault();
+        // what the scene waits for or lives by: the name of a running program, or (a reading scene) its metric id while the comparison holds; null = not there
+        string? GameOf(SceneSettings s)
+        {
+            if (s.Trigger == TriggerKind.Reading) return LookAtReading(s) ? s.Metric : null;
+            return found.Where(p => s.Games.Any(g => Games.Matches(g, p))).Select(p => p.Name).FirstOrDefault();
+        }
 
         // starts, in the order of the page
         foreach (var scene in wanted)
@@ -386,8 +433,20 @@ internal sealed partial class ScenesRuntime
                 foreach (var older in open.Skip(i + 1)) if (State(older.Id).Missing is not null) State(older.Id).WaitingFor = scene.Name;
                 break;
             }
-            await EndSceneAsync(scene.Id, "the game ended").ConfigureAwait(false);
+            await EndSceneAsync(scene.Id, scene.Trigger == TriggerKind.Reading ? "the reading no longer holds" : "the game ended").ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Looks at the reading of a reading scene, notes what it found for the page, and says whether the comparison holds. "No data" is not holding: no new start, and an open run
+    /// ends after the grace like a game that stopped.
+    /// </summary>
+    private bool LookAtReading(SceneSettings scene)
+    {
+        var view = _feed?.Evaluate(scene.Metric, scene.Compare, scene.Value) ?? new ReadingView(ReadingState.NoData, null, null);
+        var st = State(scene.Id);
+        lock (_state) { st.Reading = view.State; st.ReadingValue = view.Value; st.ReadingAt = view.At; }
+        return view.State == ReadingState.Holds;
     }
 
     // ------------------------------------------------------------------ runs
@@ -557,10 +616,19 @@ internal sealed partial class ScenesRuntime
     {
         var runs = OpenRunsNotKnown();
         if (runs.Count == 0) return;
-        if (initial) await WaitForTargetsAsync(runs).ConfigureAwait(false);
+        if (initial)
+        {
+            await WaitForTargetsAsync(runs).ConfigureAwait(false);
+            await WaitForReadingsAsync(runs).ConfigureAwait(false);
+        }
         await _work.WaitAsync().ConfigureAwait(false);
         try { await ReconcileLockedAsync(OpenRunsNotKnown()).ConfigureAwait(false); }
-        finally { _work.Release(); }
+        finally
+        {
+            _work.Release();
+            lock (_state) _adoptWant.Clear();
+            UpdateReadings();
+        }
     }
 
     /// <summary>The host's open runs of this module that no scene here has adopted yet.</summary>
@@ -587,8 +655,16 @@ internal sealed partial class ScenesRuntime
             }
             var st = State(scene.Id);
             string? game = null;
-            try { game = _deps.Processes.Find(scene.Games.Select(Games.FileName).Distinct().ToList(), scene.Games.Any(Games.HasPath)).Where(p => scene.Games.Any(g => Games.Matches(g, p))).Select(p => p.Name).FirstOrDefault(); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _host.Log.Warn("scenes: reading the process list failed: " + ex.Message); }
+            if (scene.Trigger == TriggerKind.Reading)
+            {
+                // the first fresh value decides (the caller waited for it at start); a missing one means the run is ended
+                if (LookAtReading(scene)) game = scene.Metric;
+            }
+            else
+            {
+                try { game = _deps.Processes.Find(scene.Games.Select(Games.FileName).Distinct().ToList(), scene.Games.Any(Games.HasPath)).Where(p => scene.Games.Any(g => Games.Matches(g, p))).Select(p => p.Name).FirstOrDefault(); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _host.Log.Warn("scenes: reading the process list failed: " + ex.Message); }
+            }
 
             if (run.UndoFailed || game is not null)
             {
@@ -596,13 +672,32 @@ internal sealed partial class ScenesRuntime
                 {
                     st.RunId = run.RunId; st.RunStarted = run.StartedAt; st.RunGame = game ?? ""; st.Manual = false; st.Missing = null; st.EndFailed = run.UndoFailed;
                 }
-                _host.Log.Info($"scenes: {scene.Id}: adopted run {run.RunId} ({(run.UndoFailed ? "its undo failed before" : "the game still runs")})");
+                _host.Log.Info($"scenes: {scene.Id}: adopted run {run.RunId} ({(run.UndoFailed ? "its undo failed before" : scene.Trigger == TriggerKind.Reading ? "the reading still holds" : "the game still runs")})");
             }
             else
             {
                 lock (_state) { st.RunId = run.RunId; st.RunStarted = run.StartedAt; st.Manual = false; }
-                await EndSceneAsync(scene.Id, "the game was gone when Rigbay started").ConfigureAwait(false);
+                await EndSceneAsync(scene.Id, scene.Trigger == TriggerKind.Reading ? "the reading did not hold (or had no data) when Rigbay started" : "the game was gone when Rigbay started").ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// After a restart a reading scene's interrupted run is judged by the first fresh value of its reading: held, it is adopted; not held, or no fresh value within
+    /// <see cref="Dependencies.AdoptWait"/> (30 s), it is ended. This asks for those readings and waits for them (the run is not ended before the publisher had a chance to say).
+    /// </summary>
+    private async Task WaitForReadingsAsync(IReadOnlyList<ActiveRun> runs)
+    {
+        var scenes = runs.Select(r => Find(r.PlanId)).Where(s => s is { Trigger: TriggerKind.Reading } && !runs.Any(r => r.PlanId == s.Id && r.UndoFailed) && Readings.IsStoredMetric(s.Metric)).Select(s => s!.Clone()).ToList();
+        if (scenes.Count == 0) return;
+        lock (_state) foreach (var s in scenes) _adoptWant.Add(s.Metric);
+        UpdateReadings();
+        var until = _deps.Now() + _deps.AdoptWait;
+        var step = TimeSpan.FromSeconds(1);
+        while (!_stopping)
+        {
+            if (scenes.All(s => _feed!.Evaluate(s.Metric, s.Compare, s.Value).State != ReadingState.NoData) || _deps.Now() >= until) return;
+            try { await _deps.Delay(step, _host.StopToken).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
         }
     }
 
@@ -642,6 +737,7 @@ internal sealed partial class ScenesRuntime
         {
             await Task.Run(RefreshApprovals).ConfigureAwait(false);
             RefreshPrograms();
+            RefreshMetrics();
             AfterChange();
         }, "refresh when the page opens");
     }
@@ -652,6 +748,7 @@ internal sealed partial class ScenesRuntime
     private void AfterChange()
     {
         UpdatePolling();
+        UpdateReadings();
         RefreshTexts();
     }
 }

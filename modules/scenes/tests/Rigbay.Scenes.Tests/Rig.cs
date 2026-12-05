@@ -11,14 +11,20 @@ internal sealed class Rig
     public readonly FakeProcesses Procs = new();
     public readonly FakeTicker Ticker = new();
     public readonly List<TimeSpan> Delays = new();
+
+    /// <summary>Called after the clock moved for a wait of the module (restart adoption waits for a first reading): a test publishes there.</summary>
+    public Action<TimeSpan>? OnDelay;
     public DateTimeOffset Now = new(2026, 11, 13, 20, 0, 0, TimeSpan.Zero);
     public ScenesModule Module = null!;
 
     public Rig(string language = "en")
     {
         Host = new FakeHost(Verbs, language);
+        Host.MetricsBus.Clock = () => Now;
         Verbs.Infos = DefaultInfos();
     }
+
+    public FakeBus Bus => Host.MetricsBus;
 
     public ScenesRuntime Runtime => Module.Runtime!;
 
@@ -37,7 +43,7 @@ internal sealed class Rig
         Processes = Procs,
         Ticker = Ticker,
         Now = () => Now,
-        Delay = (t, ct) => { lock (Delays) Delays.Add(t); Now += t; return Task.CompletedTask; },
+        Delay = (t, ct) => { lock (Delays) Delays.Add(t); Now += t; OnDelay?.Invoke(t); return Task.CompletedTask; },
         Poll = TimeSpan.FromSeconds(5),
         Grace = TimeSpan.FromSeconds(10),
         TargetWait = TimeSpan.FromSeconds(30),
@@ -61,6 +67,16 @@ internal sealed class Rig
     {
         scene.ApprovedFingerprint = ScenePlans.Fingerprint(scene);
         Verbs.Approve(ScenePlans.Build(scene));
+        return scene;
+    }
+
+    /// <summary>A scene that starts while a reading holds (the same steps as <see cref="Scene"/>).</summary>
+    public static SceneSettings ReadingScene(string id = "scene-r", string name = "Streaming", string metric = "sunshine.streaming", string compare = Comparison.Above, double value = 1, bool enabled = true)
+    {
+        var scene = Scene(id, name, enabled: enabled);
+        scene.Trigger = TriggerKind.Reading;
+        scene.Games = new List<string>();
+        scene.Metric = metric; scene.Compare = compare; scene.Value = value;
         return scene;
     }
 

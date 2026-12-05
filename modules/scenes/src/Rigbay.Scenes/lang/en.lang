@@ -3,7 +3,7 @@
 @name = English
 
 module.scenes.name = Game scenes
-module.scenes.description = When a game you chose runs, runs other modules' commands you approved once, and puts things back when it ends.
+module.scenes.description = When a game you chose runs, or a reading holds, runs other modules' commands you approved once, and puts things back when it ends.
 
 # --- probe
 module.scenes.probe.not-windows = Game scenes needs Windows.
@@ -19,11 +19,11 @@ module.scenes.row.add.description = A new scene is off until you approve it.
 module.scenes.button.add = Add
 module.scenes.info.how.header = How a scene works
 module.scenes.info.how.description = You approve each scene once; it then runs by itself.
-module.scenes.info.how.help = A scene is a list of commands of other modules plus the programs that start it. When you switch it on, Rigbay asks one question that lists every step: the command, what it changes and how it is put back. After you approve, the steps run each time one of the programs starts, a notification shows each run, and the steps are put back a few seconds after the last program has ended. Change anything in the scene (a program, a step, an argument) and it asks again. While a scene is on, Rigbay looks at the running programs every 5 seconds.
+module.scenes.info.how.help = A scene is a list of commands of other modules plus what starts it: programs that run, or a reading on the bus (for example "game streaming is on"). When you switch it on, Rigbay asks one question that lists every step: the command, what it changes and how it is put back. After you approve, the steps run each time one of the programs starts (or the reading begins to hold), a notification shows each run, and the steps are put back 10 seconds after the last program has ended (or the reading stopped holding, or has no data). Change anything in the scene (a program, the reading, its limit, a step, an argument) and it asks again. While a scene is on, Rigbay looks at the running programs, or asks for the reading, every 5 seconds; a scene that is off asks for nothing.
 module.scenes.info.empty.header = No scenes yet
 module.scenes.info.empty.description = Add one, choose its program and its steps.
 module.scenes.info.attention.header = Needs attention
-module.scenes.row.enabled.header = Run when game starts
+module.scenes.row.enabled.header = Run by itself
 module.scenes.row.last.header = Last run
 module.scenes.row.name.header = Name
 module.scenes.row.games.header = Programs
@@ -34,9 +34,32 @@ module.scenes.row.pick.help = Lists the programs that have a window now. Start t
 module.scenes.opt.pick-program = Choose a program
 module.scenes.row.refresh.header = Look again
 module.scenes.button.refresh = Refresh list
+# --- the trigger: programs or a reading
+module.scenes.row.trigger.header = Starts when
+module.scenes.row.trigger.help = A program runs: the scene starts while one of the programs runs. A reading holds: it starts while a reading on the metrics bus compares the way you say (for example sunshine.streaming at or above 1). Either way it is put back 10 seconds after it stopped; a reading with no data counts as stopped. Changing the trigger asks for approval again.
+module.scenes.opt.trigger-programs = A program runs
+module.scenes.opt.trigger-reading = A reading holds
+module.scenes.row.pick-reading.header = Pick a reading
+module.scenes.row.pick-reading.help = Lists the readings the modules publish now. One that is not listed yet can be typed in the next row.
+module.scenes.opt.pick-reading = Choose a reading
+module.scenes.row.metric.header = Reading id
+module.scenes.row.metric.placeholder = sunshine.streaming
+module.scenes.row.metric.help = The id of the reading: lowercase letters, digits and dots (cpu.temp). It can be one that no module publishes yet; the scene then says "no data".
+module.scenes.row.compare.header = Compared how
+module.scenes.row.value.header = Value
+module.scenes.row.value.placeholder = 1
+module.scenes.row.now.header = Reading now
+module.scenes.cmp.above = at or above
+module.scenes.cmp.below = at or below
+module.scenes.cmp.equals = equals
+module.scenes.trigger.while = while {0} {1} {2}
+module.scenes.trigger.programs = programs: {0}
+module.scenes.reading.now = {0} (read {1} s ago)
+module.scenes.reading.none = no data from {0}
+module.scenes.reading.unread = not read yet
 
 # --- steps
-module.scenes.opt.step-keep = Keep
+module.scenes.opt.step-keep = Change this step...
 module.scenes.opt.step-up = Move up
 module.scenes.opt.step-down = Move down
 module.scenes.opt.step-remove = Remove
@@ -92,6 +115,11 @@ module.scenes.line.closing = {0} has ended; putting things back soon
 module.scenes.line.waiting = Waiting for {0} to end first
 module.scenes.line.undo-failed = Could not put everything back
 module.scenes.line.blocked = Did not run: {0}
+module.scenes.line.armed-reading = Waiting {0}
+module.scenes.line.nodata = No data from {0}
+module.scenes.line.running-reading = Running since {0}, {1}
+module.scenes.line.closing-reading = The reading stopped holding; putting things back soon
+module.scenes.line.closing-nodata = No data from {0}; putting things back soon
 
 module.scenes.attention.bad-game = "{0}" is not a program name (use game.exe or a full path to an .exe).
 module.scenes.attention.undo-failed = Some changes could not be put back (run {0}). {1} Press Stop to try again, or run: rigbay plans undo {0}
@@ -101,6 +129,8 @@ module.scenes.attention.problem = {0}
 module.scenes.attention.declined = You did not approve it, so it stays off.
 module.scenes.attention.untrusted = Rigbay cannot trust its approval store, so nothing can be approved: {0}
 module.scenes.attention.unavailable = It cannot be approved yet: {0}
+module.scenes.attention.bad-metric = "{0}" is not a reading id (lowercase letters, digits and dots, like cpu.temp).
+module.scenes.attention.bad-value = "{0}" is not a number.
 
 module.scenes.problem.noname = Give the scene a name.
 module.scenes.problem.badid = The scene's id is not valid.
@@ -111,6 +141,9 @@ module.scenes.problem.nosteps = Add at least one step.
 module.scenes.problem.toomanysteps = A scene can have at most 8 steps.
 module.scenes.problem.badstep = A step is not valid.
 module.scenes.problem.badundo = The undo of a step is not valid.
+module.scenes.problem.badmetric = Choose or type a reading.
+module.scenes.problem.badcompare = The comparison is not valid.
+module.scenes.problem.badvalue = The value is not a number.
 
 module.scenes.block.needsapproval = its approval is not in force any more
 module.scenes.block.changed = it changed since you approved it
@@ -123,6 +156,7 @@ module.scenes.block.cancelled = it was cancelled
 module.scenes.toast.not-run = The scene did not run: {0}.
 
 module.scenes.last.none = Never ran
+module.scenes.last.running = Running now (since {0})
 module.scenes.last.ran = {0}: ran for {1} and was put back
 module.scenes.last.failed = {0}: a step failed; the earlier steps were put back. {1}
 module.scenes.last.refused = {0}: did not run. {1}
@@ -160,12 +194,12 @@ module.scenes.msg.revoked = Approval withdrawn.
 # --- summary and verbs
 module.scenes.summary.none = No scenes
 module.scenes.summary.idle = {0} scene(s), none ready
-module.scenes.summary.armed = {0} of {1} on, waiting for a game
+module.scenes.summary.armed = {0} of {1} on, waiting to start
 module.scenes.summary.running = Running: {1}
 module.scenes.cmd.list = Lists the scenes and their state.
 module.scenes.cmd.list.usage = scenes list
 module.scenes.cmd.list.none = No scenes.
-module.scenes.cmd.list.line = {0} · {1} · {2} · programs: {3} · {4} step(s)
+module.scenes.cmd.list.line = {0} · {1} · {2} · {3} · {4} step(s)
 module.scenes.cmd.status = Shows how many scenes are on and which run now.
 module.scenes.cmd.status.usage = scenes status
 module.scenes.cmd.status.head = {0} scene(s), {1} on and approved; process list: {2}
@@ -173,3 +207,5 @@ module.scenes.cmd.status.polling = read every 5 s
 module.scenes.cmd.status.not-polling = not read (nothing is on)
 module.scenes.cmd.status.run = Running: {0} since {1} ({2}), run {3}
 module.scenes.cmd.status.manual = test run
+module.scenes.cmd.status.scene = {0} · {1}
+module.scenes.cmd.status.scene-reading = {0} · {1} · {2}
