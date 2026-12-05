@@ -11,7 +11,7 @@ list, restarts Sunshine and force-closes the running app. Written against Sunshi
 - **Without a password the module still does the on/off switch, the start type, the status, the metrics and the toast.** The other parts say "Connect to Sunshine first".
 - Metrics on the bus: `sunshine.running`, `sunshine.streaming` (1 while at least one client streams, otherwise 0), `sunshine.clients`, `sunshine.paired` (only while somebody reads it and you are connected).
 - One notification when a device starts streaming and one when the last one stops; a page switch turns it off.
-- English and Vietnamese. Version **0.1.0** (unreleased), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
+- English and Vietnamese. Version **0.1.0** (pre-release), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
   [Rigbay repository](https://github.com/rigbay-app/rigbay).
 
 ## Using it

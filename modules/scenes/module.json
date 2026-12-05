@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "scenes",
   "name": "Game scenes",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Rigbay contributors",
   "description": "When a game you chose runs, or a reading holds, runs other modules' commands you approved once, and puts things back when it ends.",
   "entry": { "assembly": "Rigbay.Scenes.dll", "type": "Rigbay.Scenes.ScenesModule" },
