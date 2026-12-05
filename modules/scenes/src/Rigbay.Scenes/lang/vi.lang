@@ -56,7 +56,7 @@ module.scenes.trigger.while = khi {0} {1} {2}
 module.scenes.trigger.programs = chương trình: {0}
 module.scenes.reading.now = {0} (đọc cách đây {1} giây)
 module.scenes.reading.none = không có dữ liệu từ {0}
-module.scenes.reading.unread = chưa đọc (kịch bản đang tắt)
+module.scenes.reading.unread = chưa đọc
 
 # --- steps
 module.scenes.opt.step-keep = Giữ nguyên
@@ -193,7 +193,7 @@ module.scenes.msg.revoked = Đã rút lại lần duyệt.
 # --- tóm tắt và lệnh
 module.scenes.summary.none = Chưa có kịch bản
 module.scenes.summary.idle = {0} kịch bản, chưa cái nào sẵn sàng
-module.scenes.summary.armed = Bật {0}/{1}, đang chờ game
+module.scenes.summary.armed = Bật {0}/{1}, đang chờ để chạy
 module.scenes.summary.running = Đang chạy: {1}
 module.scenes.cmd.list = Liệt kê các kịch bản và trạng thái.
 module.scenes.cmd.list.usage = scenes list

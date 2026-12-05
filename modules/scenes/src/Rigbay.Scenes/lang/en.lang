@@ -56,7 +56,7 @@ module.scenes.trigger.while = while {0} {1} {2}
 module.scenes.trigger.programs = programs: {0}
 module.scenes.reading.now = {0} (read {1} s ago)
 module.scenes.reading.none = no data from {0}
-module.scenes.reading.unread = not read (the scene is off)
+module.scenes.reading.unread = not read yet
 
 # --- steps
 module.scenes.opt.step-keep = Keep
@@ -193,7 +193,7 @@ module.scenes.msg.revoked = Approval withdrawn.
 # --- summary and verbs
 module.scenes.summary.none = No scenes
 module.scenes.summary.idle = {0} scene(s), none ready
-module.scenes.summary.armed = {0} of {1} on, waiting for a game
+module.scenes.summary.armed = {0} of {1} on, waiting to start
 module.scenes.summary.running = Running: {1}
 module.scenes.cmd.list = Lists the scenes and their state.
 module.scenes.cmd.list.usage = scenes list
