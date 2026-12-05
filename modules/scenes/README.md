@@ -91,7 +91,7 @@ its trigger and, for a reading scene, the reading now, then the open runs). Star
 
 ## Verified
 
-* **177 unit tests on fakes** (42 of them for the reading trigger, `ReadingTests.cs`) (`dotnet test modules\scenes\tests\Rigbay.Scenes.Tests`): a fake host with a fake plan engine (hash-checked approval, one open run per plan, four open at most, every
+* **179 unit tests on fakes** (44 of them for the reading trigger, `ReadingTests.cs`) (`dotnet test modules\scenes\tests\Rigbay.Scenes.Tests`): a fake host with a fake plan engine (hash-checked approval, one open run per plan, four open at most, every
   outcome forcible), a fake process list, a fake clock and a fake timer. They cover: the poll exists only while a scene is on and approved or a run is open; start once; the grace (9 s is not
   enough, 10 s is); a launcher restart inside the grace; several programs; a full path; two scenes (order of start and end, the older one waits, a failed undo does not block); a restart with an open run
   (adopted, ended, deleted scene, undo failed before, waiting for modules); every refusal of the host (rate limit, changed, revoked elsewhere, too many runs, failed step, undo failed on start and on end, an

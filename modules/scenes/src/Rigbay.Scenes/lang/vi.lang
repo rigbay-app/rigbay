@@ -59,7 +59,7 @@ module.scenes.reading.none = không có dữ liệu từ {0}
 module.scenes.reading.unread = chưa đọc
 
 # --- steps
-module.scenes.opt.step-keep = Giữ nguyên
+module.scenes.opt.step-keep = Sửa bước này...
 module.scenes.opt.step-up = Lên trên
 module.scenes.opt.step-down = Xuống dưới
 module.scenes.opt.step-remove = Xóa
@@ -156,6 +156,7 @@ module.scenes.block.cancelled = nó đã bị hủy
 module.scenes.toast.not-run = Kịch bản không chạy: {0}.
 
 module.scenes.last.none = Chưa chạy lần nào
+module.scenes.last.running = Đang chạy (từ {0})
 module.scenes.last.ran = {0}: đã chạy {1} rồi hoàn tác
 module.scenes.last.failed = {0}: một bước thất bại; các bước trước đã được hoàn tác. {1}
 module.scenes.last.refused = {0}: không chạy. {1}

@@ -575,7 +575,7 @@ public class ReadingTests
         view.PickMetric.Value = "gpu.usage";                              // picked from the list
         Assert.Equal("gpu.usage", rig.Stored("scene-r").Metric);
         Assert.Equal("gpu.usage", view.Metric.Value);
-        Assert.Equal("", view.PickMetric.Value);                          // the choice springs back
+        Assert.Equal("gpu.usage", view.PickMetric.Value);                 // the choice stays shown
         view.Metric.Value = "  Sunshine.Streaming ";                      // typed, for one nobody publishes yet
         Assert.Equal(Streaming, rig.Stored("scene-r").Metric);
         view.Metric.Value = "not a metric!";
@@ -641,5 +641,57 @@ public class ReadingTests
             }
             Assert.NotEmpty(rig.Page().Scene("Streaming").Children);
         }
+    }
+
+    // ------------------------------------------------------------------ page fixes
+
+    [Fact]
+    public async Task Last_run_says_running_now_while_a_run_is_open_and_never_never_ran()
+    {
+        var rig = await Armed();
+        var scene = rig.Page().Scene("Streaming");
+        Assert.Equal("Never ran", scene.Row<ValueRow>("row.last.header").Value.Value);
+        await Step(rig, 0, 1);
+        Assert.Matches(@"^Running now \(since \d\d:\d\d\)$", rig.Page().Scene("Streaming").Row<ValueRow>("row.last.header").Value.Value);
+        // with an older result stored the open run still wins
+        await Step(rig, 5, 0); await Step(rig, 5, 0); await Step(rig, 5, 0);
+        Assert.Contains("ran for", rig.Page().Scene("Streaming").Row<ValueRow>("row.last.header").Value.Value);
+        await Step(rig, 5, 1);
+        Assert.StartsWith("Running now", rig.Page().Scene("Streaming").Row<ValueRow>("row.last.header").Value.Value);
+        // a test run (Run now) counts too, and in Vietnamese the text exists
+        var vi = new Rig("vi");
+        vi.Seed(vi.Approved(Rig.ReadingScene()));
+        await vi.StartAsync();
+        await Step(vi, 0, 1);
+        Assert.StartsWith("Đang chạy", vi.Page().Scene("Streaming").Row<ValueRow>("row.last.header").Value.Value);
+    }
+
+    [Fact]
+    public async Task The_reading_picker_selects_the_item_that_matches_the_id_and_stays_on_its_prompt_for_an_unknown_one()
+    {
+        var rig = new Rig();
+        rig.Bus.Describe("scenes-drive", "scenes-drive.streaming", "Drive: streaming");
+        rig.Bus.Describe("gpu", "gpu.usage", "GPU usage");
+        rig.Seed(Rig.ReadingScene(metric: "scenes-drive.streaming"));
+        await rig.StartAsync();
+        var pick = rig.Page().Scene("Streaming").Row<ChoiceRow>("row.pick-reading.header");
+        Assert.Equal("scenes-drive.streaming", pick.Value.Value);
+        Assert.Contains(pick.Options, o => o.Id == "scenes-drive.streaming");
+        var view = rig.Runtime.ViewOf("scene-r");
+        // free text for an id nobody publishes: the picker goes back to its prompt, the id is kept
+        view.Metric.Value = "sunshine.streaming";
+        Assert.Equal("", view.PickMetric.Value);
+        Assert.Equal("sunshine.streaming", rig.Stored("scene-r").Metric);
+        // typing a known id selects it again
+        view.Metric.Value = "gpu.usage";
+        Assert.Equal("gpu.usage", view.PickMetric.Value);
+        // choosing from the list keeps the choice shown and sets the id
+        view.PickMetric.Value = "scenes-drive.streaming";
+        Assert.Equal("scenes-drive.streaming", view.PickMetric.Value);
+        Assert.Equal("scenes-drive.streaming", rig.Stored("scene-r").Metric);
+        Assert.Equal("scenes-drive.streaming", view.Metric.Value);
+        // and a page built for a scene whose id is unknown shows the prompt
+        view.Metric.Value = "other.thing";
+        Assert.Equal("", rig.Page().Scene("Streaming").Row<ChoiceRow>("row.pick-reading.header").Value.Value);
     }
 }

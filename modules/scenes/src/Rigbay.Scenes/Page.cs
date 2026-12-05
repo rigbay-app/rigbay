@@ -145,7 +145,7 @@ internal sealed partial class ScenesRuntime
                 var s = Find(id);
                 if (s is null) return;
                 if (normal is null && text.Trim().Length > 0) { st.BadInput = text.Trim(); st.BadInputKey = "attention.bad-metric"; }
-                else { st.BadInput = ""; s.Metric = normal ?? ""; Save(); }
+                else { st.BadInput = ""; s.Metric = normal ?? ""; Save(); SetOwn(view.PickMetric, KnownMetric(s.Metric)); }
             }
             AfterChange();
         };
@@ -154,7 +154,6 @@ internal sealed partial class ScenesRuntime
         {
             if (_own || view.PickMetric.Value.Length == 0) return;
             string pick = view.PickMetric.Value;
-            SetOwn(view.PickMetric, "");
             lock (_state)
             {
                 var s = Find(id);
@@ -230,6 +229,9 @@ internal sealed partial class ScenesRuntime
             if (double.TryParse(t, NumberStyles.Float, culture, out var v) && double.IsFinite(v)) return v;
         return null;
     }
+
+    /// <summary>The id when the catalogue lists it (the picker then shows it as chosen), else empty (a typed id nobody publishes yet stays free text).</summary>
+    private string KnownMetric(string metric) => _metrics.Any(m => m.Id.Value == metric) ? metric : "";
 
     private static string NumberText(double value) => value.ToString("0.####", CultureInfo.CurrentCulture);
 
@@ -402,9 +404,11 @@ internal sealed partial class ScenesRuntime
         return default;
     }
 
-    private string LastOf(SceneSettings scene)
+    private string LastOf(SceneSettings scene, SceneState st)
     {
         var loc = _host.Localisation;
+        // an open run is the latest thing that happened: never "Never ran" (or an older result) next to "Running since"
+        if (st.RunId is not null) return loc.F("last.running", Clock(st.RunStarted));
         if (scene.LastAt is not { } at || scene.LastKind.Length == 0) return loc.T("last.none");
         return scene.LastKind switch
         {
@@ -438,7 +442,7 @@ internal sealed partial class ScenesRuntime
             var attention = AttentionOf(scene, st);
             view.Attention.Value = attention;
             view.AttentionOpen.Value = !attention.IsEmpty;
-            view.Last.Value = LastOf(scene);
+            view.Last.Value = LastOf(scene, st);
             view.Now.Value = ReadingNowText(scene, st);
             if (!st.Approving) SetOwn(view.Enabled, scene.Enabled);
             view.CanApprove.Value = valid && !st.Approving && !approved;
@@ -578,6 +582,7 @@ internal sealed partial class ScenesRuntime
         var loc = _host.Localisation;
         _builtKey = null;
         RefreshMetrics();
+        lock (_state) foreach (var s in _s.Scenes) SetOwn(EnsureView(s).PickMetric, KnownMetric(s.Metric));
         RefreshTexts();
         List<SceneSettings> scenes;
         lock (_state) scenes = _s.Scenes.Select(s => s.Clone()).ToList();

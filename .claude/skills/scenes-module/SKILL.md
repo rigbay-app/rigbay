@@ -5,7 +5,7 @@ description: Working knowledge of the Rigbay Game scenes module (modules/scenes,
 
 # Game scenes module: codebase guide
 
-Module id `scenes`, group `power`, `modules/scenes/src/Rigbay.Scenes` (net8.0), tests in `modules/scenes/tests/Rigbay.Scenes.Tests` (177 at the last run), version 0.1.0 unreleased,
+Module id `scenes`, group `power`, `modules/scenes/src/Rigbay.Scenes` (net8.0), tests in `modules/scenes/tests/Rigbay.Scenes.Tests` (179 at the last run), version 0.1.0 unreleased,
 host API `>=0.1.4 <0.2` (it needs `IHostServices.Verbs`, `VerbPlan`, `CommandInfo`), `requires.admin` false. Written by task SC of job rigbay-15 (2026-11-13). This repository is PUBLIC.
 Read first: `docs/ABSTRACTIONS.md` 9.1 and `docs/plan/H1-DESIGN.md` (the host side is the contract this module builds on; the code is `src/Rigbay.Core/Verbs/PlanEngine.cs`).
 

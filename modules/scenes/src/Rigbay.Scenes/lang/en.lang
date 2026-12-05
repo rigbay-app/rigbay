@@ -59,7 +59,7 @@ module.scenes.reading.none = no data from {0}
 module.scenes.reading.unread = not read yet
 
 # --- steps
-module.scenes.opt.step-keep = Keep
+module.scenes.opt.step-keep = Change this step...
 module.scenes.opt.step-up = Move up
 module.scenes.opt.step-down = Move down
 module.scenes.opt.step-remove = Remove
@@ -156,6 +156,7 @@ module.scenes.block.cancelled = it was cancelled
 module.scenes.toast.not-run = The scene did not run: {0}.
 
 module.scenes.last.none = Never ran
+module.scenes.last.running = Running now (since {0})
 module.scenes.last.ran = {0}: ran for {1} and was put back
 module.scenes.last.failed = {0}: a step failed; the earlier steps were put back. {1}
 module.scenes.last.refused = {0}: did not run. {1}
