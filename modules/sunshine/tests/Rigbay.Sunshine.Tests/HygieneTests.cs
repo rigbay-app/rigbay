@@ -47,7 +47,7 @@ public class HygieneTests
 
         // Writing: only the credentials file of Native.cs. Nothing in Sunshine's folders is written or deleted by the module.
         var native = AllCode.Single(c => c.File == "Native.cs").Code;
-        Assert.Equal(1, Regex.Matches(native, @"File\.WriteAllBytes").Count);
+        Assert.Single(Regex.Matches(native, @"File\.WriteAllBytes"));
         Assert.DoesNotContain("File.WriteAllText", native);
         var streams = AllCode.Single(c => c.File == "Streams.cs").Code;
         Assert.DoesNotContain("FileAccess.Write", streams);
@@ -113,7 +113,7 @@ public class HygieneTests
             bool starts = code.Contains("Process.Start", StringComparison.Ordinal) || code.Contains("ProcessStartInfo", StringComparison.Ordinal);
             if (file == "SunshineModule.Page.cs")
             {
-                Assert.Equal(1, Regex.Matches(code, "Process\\.Start").Count);
+                Assert.Single(Regex.Matches(code, "Process\\.Start"));
                 Assert.Contains("install.WebUri.AbsoluteUri", code);
                 Assert.DoesNotContain("cmd.exe", code);
                 Assert.DoesNotContain("powershell", code, StringComparison.OrdinalIgnoreCase);
