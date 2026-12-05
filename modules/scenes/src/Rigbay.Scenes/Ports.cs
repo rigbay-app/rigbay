@@ -34,6 +34,9 @@ internal sealed class Dependencies
     /// <summary>How long the module waits at start for the modules an interrupted run needs.</summary>
     public TimeSpan TargetWait { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long, after a restart, the module waits for the first fresh value of a reading before it decides about an interrupted run of a reading scene (no value: the run is ended).</summary>
+    public TimeSpan AdoptWait { get; init; } = TimeSpan.FromSeconds(30);
+
     public required IProcessSource Processes { get; init; }
     public required ITicker Ticker { get; init; }
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;

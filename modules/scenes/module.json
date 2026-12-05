@@ -4,7 +4,7 @@
   "name": "Game scenes",
   "version": "0.1.0",
   "author": "Rigbay contributors",
-  "description": "When a game you chose runs, runs other modules' commands you approved once, and puts things back when it ends.",
+  "description": "When a game you chose runs, or a reading holds, runs other modules' commands you approved once, and puts things back when it ends.",
   "entry": { "assembly": "Rigbay.Scenes.dll", "type": "Rigbay.Scenes.ScenesModule" },
   "hostApi": ">=0.1.4 <0.2",
   "group": "power",

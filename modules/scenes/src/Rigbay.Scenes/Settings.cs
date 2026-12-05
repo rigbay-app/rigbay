@@ -19,8 +19,23 @@ public sealed class SceneSettings
     /// <summary>The owner wants this scene to run when its program starts. It still needs an approval that fits the scene as it is now.</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>Executable names (<c>game.exe</c>, matched on the file name, case does not matter) or full paths.</summary>
+    /// <summary>
+    /// What starts the scene: <see cref="TriggerKind.Programs"/> (the default; a settings file written before readings existed has no such field and loads as this) or
+    /// <see cref="TriggerKind.Reading"/>.
+    /// </summary>
+    public string Trigger { get; set; } = TriggerKind.Programs;
+
+    /// <summary>Executable names (<c>game.exe</c>, matched on the file name, case does not matter) or full paths. Used when the trigger is programs.</summary>
     public List<string> Games { get; set; } = new();
+
+    /// <summary>For a reading trigger: the metric id (<c>sunshine.streaming</c>).</summary>
+    public string Metric { get; set; } = "";
+
+    /// <summary>For a reading trigger: <see cref="Comparison.Above"/>, <see cref="Comparison.Below"/> or <see cref="Comparison.Equal"/>.</summary>
+    public string Compare { get; set; } = Comparison.Above;
+
+    /// <summary>For a reading trigger: the value the reading is compared with.</summary>
+    public double Value { get; set; } = 1;
 
     /// <summary>The steps, in the order they run. At most 8 (the host's limit).</summary>
     public List<StepSettings> Steps { get; set; } = new();
@@ -83,6 +98,40 @@ public sealed class StepSettings
         copy.UndoArgs = new List<string>(UndoArgs ?? new());
         return copy;
     }
+}
+
+/// <summary>What starts a scene.</summary>
+public static class TriggerKind
+{
+    /// <summary>A program of the scene runs.</summary>
+    public const string Programs = "programs";
+
+    /// <summary>A reading on the metrics bus compares the way the scene says.</summary>
+    public const string Reading = "reading";
+}
+
+/// <summary>How a reading is compared with the scene's value.</summary>
+public static class Comparison
+{
+    /// <summary>The reading is at or above the value.</summary>
+    public const string Above = "above";
+
+    /// <summary>The reading is at or below the value.</summary>
+    public const string Below = "below";
+
+    /// <summary>The reading equals the value.</summary>
+    public const string Equal = "equals";
+
+    public static bool IsValid(string? compare) => compare is Above or Below or Equal;
+
+    /// <summary>Whether <paramref name="reading"/> compares to <paramref name="limit"/> the way <paramref name="compare"/> says.</summary>
+    public static bool Holds(string compare, double reading, double limit) => compare switch
+    {
+        Above => reading >= limit,
+        Below => reading <= limit,
+        Equal => Math.Abs(reading - limit) <= 1e-9 * Math.Max(1, Math.Abs(limit)),
+        _ => false,
+    };
 }
 
 /// <summary>The three ways a step is undone.</summary>

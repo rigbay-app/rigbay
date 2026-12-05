@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -6,7 +7,7 @@ using Rigbay.Abstractions;
 namespace Rigbay.Scenes;
 
 /// <summary>What is wrong with a scene, or <see cref="None"/>. Each value has a language key <c>problem.&lt;name&gt;</c> (see <see cref="SceneRules.ProblemKey"/>).</summary>
-internal enum SceneProblem { None, NoName, BadId, NoGames, TooManyGames, BadGame, NoSteps, TooManySteps, BadStep, BadUndo }
+internal enum SceneProblem { None, NoName, BadId, NoGames, TooManyGames, BadGame, NoSteps, TooManySteps, BadStep, BadUndo, BadMetric, BadCompare, BadValue }
 
 /// <summary>The limits of the host (<c>PlanEngine</c>) and the checks that keep a scene inside them, so a scene that the host would refuse is never offered for approval.</summary>
 internal static class SceneRules
@@ -28,10 +29,19 @@ internal static class SceneRules
     {
         if (!IsId(scene.Id)) return SceneProblem.BadId;
         if (string.IsNullOrWhiteSpace(scene.Name)) return SceneProblem.NoName;
-        var games = scene.Games ?? new();
-        if (games.Count == 0) return SceneProblem.NoGames;
-        if (games.Count > MaxGames) return SceneProblem.TooManyGames;
-        if (games.Any(g => !Games.IsValid(g))) return SceneProblem.BadGame;
+        if (scene.Trigger == TriggerKind.Reading)
+        {
+            if (!Readings.IsStoredMetric(scene.Metric)) return SceneProblem.BadMetric;
+            if (!Comparison.IsValid(scene.Compare)) return SceneProblem.BadCompare;
+            if (!double.IsFinite(scene.Value)) return SceneProblem.BadValue;
+        }
+        else
+        {
+            var games = scene.Games ?? new();
+            if (games.Count == 0) return SceneProblem.NoGames;
+            if (games.Count > MaxGames) return SceneProblem.TooManyGames;
+            if (games.Any(g => !Games.IsValid(g))) return SceneProblem.BadGame;
+        }
         var steps = scene.Steps ?? new();
         if (steps.Count == 0) return SceneProblem.NoSteps;
         if (steps.Count > MaxSteps) return SceneProblem.TooManySteps;
@@ -141,16 +151,29 @@ internal static class ScenePlans
     };
 
     /// <summary>
-    /// SHA-256 over the programs and every step with its undo. The name is not in it: renaming a scene does not ask again. The host's hash covers the steps and the
-    /// versions of the modules they call; this adds the programs, which only this module knows.
+    /// SHA-256 over the trigger and every step with its undo. The name is not in it: renaming a scene does not ask again. The host's hash covers the steps and the
+    /// versions of the modules they call; this adds the trigger (the programs, or the reading with its comparison and value), which only this module knows.
+    /// A scene that starts from programs hashes exactly what it did before readings existed, so the update asks nobody again; for a reading scene the programs are not in it
+    /// (they do nothing then), so editing them asks nothing.
     /// </summary>
     public static string Fingerprint(SceneSettings scene)
     {
         var sb = new StringBuilder();
         static void F(StringBuilder b, string? s) { s ??= ""; b.Append(s.Length).Append(':').Append(s).Append(';'); }
         F(sb, scene.Id);
-        F(sb, scene.Games.Count.ToString());
-        foreach (var g in scene.Games) F(sb, g.ToLowerInvariant());
+        if (scene.Trigger == TriggerKind.Reading)
+        {
+            // the second field is a word where a programs scene has a count, so the two kinds cannot collide
+            F(sb, TriggerKind.Reading);
+            F(sb, scene.Metric);
+            F(sb, scene.Compare);
+            F(sb, scene.Value.ToString("R", CultureInfo.InvariantCulture));
+        }
+        else
+        {
+            F(sb, scene.Games.Count.ToString());
+            foreach (var g in scene.Games) F(sb, g.ToLowerInvariant());
+        }
         F(sb, scene.Steps.Count.ToString());
         foreach (var s in scene.Steps)
         {

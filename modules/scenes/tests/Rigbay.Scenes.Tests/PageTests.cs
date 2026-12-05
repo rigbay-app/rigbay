@@ -397,13 +397,16 @@ public class PageTests
         var rig = new Rig();
         rig.Seed(rig.Approved(Rig.Scene()), Rig.Scene("scene-b", "Streaming", "obs.exe", enabled: false));
         await rig.StartAsync();
-        var idle = (await rig.Host.CommandRegistry.Run("status")).Output;
-        Assert.Equal("2 scene(s), 1 on and approved; process list: read every 5 s", idle);
+        var idle = (await rig.Host.CommandRegistry.Run("status")).Output.Split(Environment.NewLine);
+        Assert.Equal("2 scene(s), 1 on and approved; process list: read every 5 s", idle[0]);
+        Assert.Equal(3, idle.Length);                       // and a line per scene with what starts it
         rig.Procs.Start("game.exe");
         await rig.Tick();
         var running = (await rig.Host.CommandRegistry.Run("status")).Output.Split(Environment.NewLine);
-        Assert.Equal(2, running.Length);
-        Assert.Matches(@"^Running: Gaming since \d\d:\d\d \(game\.exe\), run run1$", running[1]);
+        Assert.Equal(4, running.Length);                    // the head, one line per scene (with its trigger), then the run
+        Assert.Equal("Gaming · programs: game.exe", running[1]);
+        Assert.Equal("Streaming · programs: obs.exe", running[2]);
+        Assert.Matches(@"^Running: Gaming since \d\d:\d\d \(game\.exe\), run run1$", running[3]);
     }
 
     [Fact]

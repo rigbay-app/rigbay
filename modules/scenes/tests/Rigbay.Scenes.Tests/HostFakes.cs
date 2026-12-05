@@ -5,18 +5,85 @@ namespace Rigbay.Scenes.Tests;
 
 // ------------------------------------------------------------------ host fakes (copied in shape from the other modules' tests)
 
+/// <summary>
+/// A bus that remembers who asked for what and holds the last sample of every id. The module may ask only through <c>SubscribeBackground</c>: a plain <c>Subscribe</c> or a
+/// <c>Publish</c> is counted and a test pins both at zero. Samples are stamped with <see cref="Clock"/> (the rig's clock), so a test decides how old a value is.
+/// </summary>
 internal sealed class FakeBus : IMetricsBus
 {
-    public void Publish(MetricId id, double value, MetricUnit unit) { }
+    private readonly object _gate = new();
+    private readonly Dictionary<string, MetricSample> _latest = new();
+    private readonly List<Background> _background = new();
+
+    public Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.Now;
+    public readonly List<MetricInfo> Catalogue = new();
+    public int PlainSubscribes;
+    public int Publishes;
+
+    private sealed class Background(string id, TimeSpan interval, Action<MetricSample> handler)
+    {
+        public string Id { get; } = id;
+        public TimeSpan Interval { get; } = interval;
+        public Action<MetricSample> Handler { get; } = handler;
+        public bool Disposed;
+    }
+
+    private sealed class Handle(Action dispose) : IDisposable { public void Dispose() => dispose(); }
+
+    /// <summary>A module publishes: stamped now, cached, delivered to the background subscribers of the id.</summary>
+    public void Put(string id, double value, MetricUnit unit = MetricUnit.None) => PutAt(id, value, Clock(), unit);
+
+    public void PutAt(string id, double value, DateTimeOffset at, MetricUnit unit = MetricUnit.None)
+    {
+        var sample = new MetricSample(new MetricId(id), value, unit, at, "test");
+        List<Background> targets;
+        lock (_gate) { _latest[id] = sample; targets = _background.Where(b => b.Id == id && !b.Disposed).ToList(); }
+        foreach (var b in targets) b.Handler(sample);
+    }
+
+    /// <summary>The publisher withdraws the metric: the cache forgets it and subscribers get the notice.</summary>
+    public void Take(string id)
+    {
+        MetricSample notice;
+        List<Background> targets;
+        lock (_gate)
+        {
+            _latest.Remove(id);
+            notice = new MetricSample(new MetricId(id), double.NaN, MetricUnit.None, Clock(), "test") { IsAvailable = false };
+            targets = _background.Where(b => b.Id == id && !b.Disposed).ToList();
+        }
+        foreach (var b in targets) b.Handler(notice);
+    }
+
+    /// <summary>Puts a metric in the catalogue (what <c>GetAllMetricInfo</c> lists).</summary>
+    public void Describe(string owner, string id, string label, MetricUnit unit = MetricUnit.None)
+    {
+        lock (_gate) Catalogue.Add(new MetricInfo(new MetricId(id), label, "", unit, null, owner, true));
+    }
+
+    public IReadOnlyList<(string Id, TimeSpan Interval)> Asked { get { lock (_gate) return _background.Where(b => !b.Disposed).Select(b => (b.Id, b.Interval)).ToList(); } }
+    public int EverAsked { get { lock (_gate) return _background.Count; } }
+
+    void IMetricsBus.Publish(MetricId id, double value, MetricUnit unit) => Interlocked.Increment(ref Publishes);
     public void Withdraw(MetricId id) { }
-    public void Describe(MetricDescriptor descriptor) { }
+    void IMetricsBus.Describe(MetricDescriptor descriptor) { }
     public int SubscriberCount(MetricId id) => 0;
     public event Action? SubscribersChanged { add { } remove { } }
-    public IDisposable Subscribe(Action<MetricSample> handler) => new Nop();
-    public IDisposable Subscribe(MetricId id, Action<MetricSample> handler) => new Nop();
-    public bool TryGetLatest(MetricId id, out MetricSample sample) { sample = null!; return false; }
-    public IReadOnlyList<MetricSample> GetLatest() => Array.Empty<MetricSample>();
-    private sealed class Nop : IDisposable { public void Dispose() { } }
+    public IDisposable Subscribe(Action<MetricSample> handler) { Interlocked.Increment(ref PlainSubscribes); return new Handle(() => { }); }
+    public IDisposable Subscribe(MetricId id, Action<MetricSample> handler) { Interlocked.Increment(ref PlainSubscribes); return new Handle(() => { }); }
+    public bool TryGetLatest(MetricId id, out MetricSample sample) { lock (_gate) return _latest.TryGetValue(id.Value, out sample!); }
+    public IReadOnlyList<MetricSample> GetLatest() { lock (_gate) return _latest.Values.ToList(); }
+
+    public IDisposable SubscribeBackground(MetricId id, TimeSpan interval, Action<MetricSample> handler)
+    {
+        var b = new Background(id.Value, interval, handler);
+        lock (_gate) _background.Add(b);
+        return new Handle(() => { lock (_gate) b.Disposed = true; });
+    }
+
+    public TimeSpan? BackgroundInterval(MetricId id) => null;
+    public MetricInfo? GetMetricInfo(MetricId id) { lock (_gate) return Catalogue.FirstOrDefault(m => m.Id == id); }
+    public IReadOnlyList<MetricInfo> GetAllMetricInfo() { lock (_gate) return Catalogue.ToList(); }
 }
 
 /// <summary>Reads the module's real en.lang or vi.lang, so a key mistake shows up as the key text.</summary>
