@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 1,
+  "id": "scenes-drive",
+  "name": "Scenes drive (test only)",
+  "version": "0.1.0",
+  "author": "Rigbay contributors",
+  "description": "Test only: publishes one made-up reading that a file drives, for the live check of the Game scenes module.",
+  "entry": { "assembly": "Rigbay.Scenes.Drive.dll", "type": "Rigbay.Scenes.Drive.DriveModule" },
+  "hostApi": ">=0.1.4 <0.2",
+  "group": "monitoring",
+  "requires": { "admin": false, "network": [], "registry": [], "services": [] }
+}
