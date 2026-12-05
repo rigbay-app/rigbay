@@ -1,0 +1,101 @@
+# Game streaming (Sunshine)
+
+Rigbay module `sunshine` (group `network`): turns the [Sunshine](https://docs.lizardbyte.dev/projects/sunshine/) game-streaming host on and off from Rigbay, from its page, the tray, a hotkey or the command line,
+and shows whether a device is streaming. After you connect it with your Sunshine web user name and password it also pairs [Moonlight](https://moonlight-stream.org/) devices, edits the common stream settings and the app
+list, restarts Sunshine and force-closes the running app. Written against Sunshine 2026.914.
+
+- **Needs Sunshine installed as a service** (`SunshineService`, the Windows installer's default). If it is not there, the module says so and offers nothing. The install folder is read from the service; the web port is the
+  stream port plus one (`port` in `sunshine.conf`, default 47989, so 47990).
+- **On and off** start and stop the Windows service, like `services.msc`. A separate switch sets the start type (automatic or manual). Turning off ends a stream that is running.
+- **Every change asks first**, in words that name the exact action (see below). When Rigbay cannot ask, nothing changes.
+- **Without a password the module still does the on/off switch, the start type, the status, the metrics and the toast.** The other parts say "Connect to Sunshine first".
+- Metrics on the bus: `sunshine.running`, `sunshine.streaming` (1 while at least one client streams, otherwise 0), `sunshine.clients`, `sunshine.paired` (only while somebody reads it and you are connected).
+- One notification when a device starts streaming and one when the last one stops; a page switch turns it off.
+- English and Vietnamese. Version **0.1.0** (unreleased), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
+  [Rigbay repository](https://github.com/rigbay-app/rigbay).
+
+## Using it
+
+```
+rigbay sunshine status        # read only: service, whether a device streams, the web port, whether you are connected
+rigbay sunshine on            # asks, then starts the service (waits up to 30 s)
+rigbay sunshine off           # asks; a running stream ends
+```
+
+There is no verb that pairs a device, changes a setting or touches an app: those are your own acts on the page. `on` and `off` are declared as a system-setting write with the other one as their undo;
+a run that found Sunshine already there reports no undo, so a plan puts back only what it changed.
+
+## What it asks, exactly
+
+| Where | The question names |
+|---|---|
+| The on/off switch, the tray item, the shortcut, `on`, `off` | "Turns Sunshine on/off by starting/stopping its Windows service (SunshineService)". While a stream runs: "...A device is streaming right now: this ends that stream at once." |
+| Start with Windows | "Changes how Windows starts the Sunshine service: automatically at boot, or only when asked." |
+| A paired device's switch | Allows or blocks that device. |
+| Unpair, Unpair all | A confirmation on the button. |
+| Save settings | Every change as a line ("encoder: auto -> nvenc", "upnp: off -> on"), and that Sunshine restarts, which ends a stream that is running. |
+| Save, Delete an app | The app's fields, the commands in plain text, and a warning when it runs as administrator. |
+| Restart Sunshine, Force close the running app | What happens, and that a stream ends or unsaved work in the app is lost. |
+
+Typing the PIN and a device name to pair is itself your explicit act, so Pair asks nothing more. "Open Sunshine web page" opens `https://localhost:<web port>` in your browser; the browser warns about the certificate
+because Sunshine makes it itself.
+
+## Where the password lives
+
+You type your Sunshine web user name and password into a masked box on the page. Rigbay checks them with one request to Sunshine's web interface at `localhost`, and only if that works it stores them in one file,
+`credentials.dat`, in this module's data folder (under Rigbay's `%LOCALAPPDATA%\Rigbay\modules\sunshine`). The file is sealed with Windows data protection (DPAPI) for **your Windows account only**, with this module's own
+extra key: another Windows account, or a copy of the file on another PC, cannot open it. The password is never written to Rigbay's settings, log, notes or screenshots, and the page never shows it again. **Forget** deletes the file.
+Anything running as you on this PC could ask Windows to open the file, as it could with any saved password; that is what DPAPI protects against and what it does not.
+
+Rigbay talks only to `https://localhost:<web port>`, and only when the server shows **Sunshine's own certificate**, the one in the file `sunshine.conf` names as `cert` (default `config\credentials\cacert.pem`, its public
+certificate). Any other server on that port is refused before a byte of the request, with the password in it, is sent. It never opens Sunshine's private key (`cakey.pem`) or its state file (`sunshine_state.json`):
+the code does not even contain those names, and a test checks. It reads `sunshine.conf`, that certificate file and `sunshine.log` (read only).
+
+## How it knows who is streaming
+
+Sunshine's web API has no field for it. The plain-HTTP `serverinfo` on the stream port keeps saying "busy" after a client leaves (and is not the web port this module may talk to), and the stream itself is UDP, so
+network connections show nothing. Sunshine's own log has one line each time a client joins or leaves (`CLIENT CONNECTED`, `CLIENT DISCONNECTED`, and `<address>: Ping Timeout` when one vanishes), so the module reads the
+end of the log (read only, new lines only) and counts. If the log level is set to `warning` or above those lines are not written; then the page says so and no streaming reading is published at all, instead of a false 0.
+Under a demand (the page is open, somebody reads the metric, or another module such as Game scenes or Watch asks through the background demand) the module looks at least every 15 s; otherwise it looks every 15 s too
+for the service state, and only reads the paired count (an authenticated call) while somebody wants it.
+
+## Known limits
+
+- Sunshine 2026.914 has no "max clients" setting, so the page has none. Whether this PC can encode AV1 is not in the web API, so the AV1 choice cannot be hidden.
+- An app is edited by name, command, working folder, image, its first prepare command and its first detached command; further entries and every key this module does not know are kept as they were
+  (edit them on Sunshine's own page). The names of the fields in the question are English in both languages.
+- Reading Sunshine's certificate file needs administrator rights, which Rigbay has.
+
+## Building
+
+```
+dotnet build Rigbay.Sunshine.slnx -c Release     # 0 warnings expected
+dotnet test  Rigbay.Sunshine.slnx -c Release     # fakes: no service, no real network, no sleeping (a local HTTPS server on the loopback and DPAPI in a temp folder are real)
+dotnet run --project ../../src/Rigbay.LangCheck -- src/Rigbay.Sunshine/lang --module sunshine --source src/Rigbay.Sunshine --strict
+```
+
+Copy `src/Rigbay.Sunshine/bin/Release/net8.0/` (module.json, the icon files, `lang/`, `Rigbay.Sunshine.dll`) to `<modules root>\sunshine\`. The manifest says before any code runs: administrator rights, the service
+`SunshineService`, and the network use (`https://localhost:<web port>` only, only with Sunshine's own certificate).
+
+## What was verified, and what was not (2026-12-05)
+
+Verified, by tests with fakes (236, no real service or Sunshine file is touched by them):
+the probe and its defaults; the stream tracker and the log tail (a temp file: growth, a half line, rotation, a cut file, a file Sunshine keeps open); the service manager (done, already there, disabled, never arrives, busy);
+the web client against a local HTTPS server (Basic auth, no Origin or Referer, the CSRF fallback, a wrong certificate refused with no request seen, 401, a redirect to the welcome page, the configuration round trip that keeps unknown
+keys, pairing, unpair, apps); DPAPI with the real Windows API in a temp folder (the file holds neither name nor password); the page, the approvals (every question and every no), the verbs and their undo, the demand and the metrics,
+the toast, the language files (en and vi: same keys, same placeholders); and the rules of the code (no private key, no state file, HTTP in one place, one process start, the service in one place, no password in a log).
+
+Verified live against the real Sunshine 2026.914 of the development PC, read only (`tools/live-check.ps1`, report in the task record; the service state and start type were the same before and after):
+the probe (supported, install folder, web port 47990, the certificate file and the log exist); an unauthenticated GET to the real web port with the certificate pinned from the real `cacert.pem`: **401**, so Sunshine's
+certificate is the one in that file; the same GET with a different certificate pinned: **refused**; an authenticated call with no stored password: nothing sent; the module's `status`, `sunshine.running` = 1, `sunshine.streaming` = 0,
+`sunshine.clients` = 0 and the page, from the real service and the real log; the Rigbay window itself (own instance, `--allow-multi`, own data) with the page, the Connect form (the masked box is drawn by the host), and the
+Vietnamese page, shown in screenshots of that window.
+
+**Not verified** (no web password of the development PC is used by an automated run, and the rules forbid changing the real service):
+- anything that needs the password against the real Sunshine: the Connect check, reading and writing the configuration, listing and changing devices, pairing, unpair, the apps, restart, force close. The client code is tested against a
+  local server that follows Sunshine's source (`confighttp.cpp`), not against Sunshine itself.
+- the real on/off of `SunshineService` by this module (the same Windows calls the other service modules use; tested only on a fake), and the 30 s wait after a start.
+- the stream detection with a real Moonlight stream: the log line format was checked against Sunshine's source and the real log's start-up line, but this PC's log holds no stream yet, so `CLIENT CONNECTED` and
+  `CLIENT DISCONNECTED` were not seen from a real client.
+- typing into the masked box and pressing Connect in the real window (the form is drawn and its click handler is exception-safe, but nobody pressed it), the notification on screen, and the question dialogs on screen.
+- the case where Sunshine answers "CSRF" (the fallback is tested against a fake that does).

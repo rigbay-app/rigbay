@@ -1,0 +1,347 @@
+# Stream game (Sunshine): tiếng Việt. Giữ nguyên {0}, {1}; có thể đổi thứ tự.
+@code = vi
+@name = Tiếng Việt
+
+module.sunshine.name = Stream game
+module.sunshine.description = Bật và tắt Sunshine (máy chủ stream game cho Moonlight) ngay từ Rigbay, cho biết ai đang stream, và quản lý thiết bị đã ghép, cài đặt stream và danh sách ứng dụng sau khi bạn kết nối.
+
+# --- probe
+module.sunshine.probe.no-service = Chưa cài Sunshine (không có dịch vụ Windows tên SunshineService). Cài từ https://docs.lizardbyte.dev/projects/sunshine/ rồi khởi động lại Rigbay.
+module.sunshine.probe.unreadable = Rigbay không đọc được danh sách dịch vụ Windows nên không biết Sunshine đã được cài chưa. Hãy chạy Rigbay bằng quyền quản trị.
+
+# --- common words
+module.sunshine.word.on = bật
+module.sunshine.word.off = tắt
+module.sunshine.word.yes = có
+module.sunshine.word.no = không
+module.sunshine.word.empty = (trống)
+module.sunshine.word.automatic = tự động
+module.sunshine.word.manual = thủ công
+module.sunshine.word.disabled = bị vô hiệu
+
+# --- state lines
+module.sunshine.state.checking = Đang kiểm tra Sunshine...
+module.sunshine.state.no-service = Chưa cài Sunshine
+module.sunshine.state.off = Đang tắt
+module.sunshine.state.starting = Đang bật...
+module.sunshine.state.stopping = Đang tắt...
+module.sunshine.state.running = Đang bật, chưa ai stream
+module.sunshine.state.running-no-log = Đang bật (Rigbay không đọc được nhật ký của Sunshine nên không biết ai đang stream)
+module.sunshine.state.streaming-one = Đang bật, một thiết bị đang stream
+module.sunshine.state.streaming-many = Đang bật, {0} thiết bị đang stream
+module.sunshine.start.disabled = Windows sẽ không khởi động Sunshine (kiểu khởi động đang là vô hiệu). Bật công tắc kiểu khởi động để cho phép.
+
+# --- groups
+module.sunshine.group.service = Dịch vụ Sunshine
+module.sunshine.group.access = Kết nối với Sunshine
+module.sunshine.group.devices = Thiết bị đã ghép
+module.sunshine.group.settings = Cài đặt stream
+module.sunshine.group.apps = Ứng dụng
+module.sunshine.group.status = Trạng thái và thao tác
+
+# --- main switch and service rows
+module.sunshine.row.on.header = Stream game
+module.sunshine.row.on.description = Bật hoặc tắt dịch vụ Windows của Sunshine.
+module.sunshine.row.on.help = Giống như bật hoặc tắt SunshineService trong Windows. Khi Sunshine tắt, Moonlight không tìm thấy hay kết nối được với máy này, và luồng đang chạy sẽ dừng. Rigbay luôn hỏi trước mỗi thay đổi.
+module.sunshine.row.start.header = Khởi động cùng Windows
+module.sunshine.row.start.help = Đổi cách Windows khởi động Sunshine: tự động khi bật máy, hoặc chỉ khi được yêu cầu (trên trang này, ở khay hệ thống hoặc bằng dòng lệnh). Rigbay hỏi trước khi đổi.
+module.sunshine.row.notify.header = Báo khi có thiết bị bắt đầu hoặc ngừng stream
+module.sunshine.row.notify.description = Hiện một thông báo mỗi lần có thiết bị bắt đầu hoặc ngừng stream.
+module.sunshine.row.hotkey.header = Phím tắt
+module.sunshine.row.hotkey.description = Bật hoặc tắt Sunshine từ bất cứ đâu. Rigbay hỏi trước.
+module.sunshine.tray.toggle = Stream game
+module.sunshine.hotkey.toggle = Bật hoặc tắt stream game
+
+# --- HardwareEffect texts (asked before the change)
+module.sunshine.effect.page-toggle = Bật hoặc tắt Sunshine bằng cách khởi động hoặc dừng dịch vụ Windows của nó. Khi tắt, Moonlight không kết nối được với máy này.
+module.sunshine.effect.page-toggle-streaming = Bật hoặc tắt Sunshine bằng cách khởi động hoặc dừng dịch vụ Windows của nó. Đang có thiết bị stream: tắt Sunshine sẽ dừng luồng đó ngay.
+module.sunshine.effect.start = Đổi cách Windows khởi động dịch vụ Sunshine: tự động khi bật máy, hoặc chỉ khi được yêu cầu.
+module.sunshine.effect.verb-on = Bật Sunshine bằng cách khởi động dịch vụ Windows của nó (SunshineService).
+module.sunshine.effect.verb-off = Tắt Sunshine bằng cách dừng dịch vụ Windows của nó (SunshineService). Moonlight không còn kết nối được với máy này.
+module.sunshine.effect.turn-off-streaming = Tắt Sunshine bằng cách dừng dịch vụ Windows của nó (SunshineService). Đang có thiết bị stream: việc này dừng luồng đó ngay.
+module.sunshine.effect.device = Cho phép hoặc chặn thiết bị đã ghép này. Thiết bị bị chặn không stream được cho đến khi bạn cho phép lại.
+module.sunshine.effect.save-settings = Lưu các thay đổi này vào cấu hình của Sunshine và khởi động lại Sunshine.
+module.sunshine.effect.restart = Khởi động lại Sunshine qua giao diện web của nó.
+module.sunshine.effect.close-app = Đóng ứng dụng mà client Moonlight đã mở, bằng chức năng "force close" của chính Sunshine.
+module.sunshine.effect.save-app = Lưu thay đổi này vào danh sách ứng dụng của Sunshine. Các lệnh bên dưới chạy trên máy này khi client mở ứng dụng.
+module.sunshine.effect.delete-app = Xóa ứng dụng này khỏi danh sách ứng dụng của Sunshine.
+
+module.sunshine.detail.turn-on = Rigbay khởi động dịch vụ Windows SunshineService. Moonlight lại tìm thấy và kết nối được với máy này.
+module.sunshine.detail.turn-off = Rigbay dừng dịch vụ Windows SunshineService. Moonlight không còn kết nối được với máy này.
+module.sunshine.detail.turn-off-streaming = Đang có thiết bị stream. Rigbay dừng dịch vụ Windows SunshineService và luồng đó dừng ngay.
+module.sunshine.detail.restart = Sunshine khởi động lại sau khi lưu. Luồng đang chạy (nếu có) sẽ dừng.
+module.sunshine.detail.restart-streaming = Đang có thiết bị stream. Sunshine khởi động lại sau khi lưu và luồng đó dừng ngay.
+module.sunshine.detail.restart-only = Rigbay yêu cầu Sunshine khởi động lại. Nó tắt trong vài giây. Luồng đang chạy (nếu có) sẽ dừng.
+module.sunshine.detail.restart-only-streaming = Đang có thiết bị stream. Rigbay yêu cầu Sunshine khởi động lại và luồng đó dừng ngay.
+module.sunshine.detail.close-app = Ứng dụng đang chạy sẽ bị đóng. Mọi thứ chưa lưu trong đó sẽ mất.
+
+# --- toasts
+module.sunshine.toast.title = Stream game
+module.sunshine.toast.on = Sunshine đã bật.
+module.sunshine.toast.off = Sunshine đã tắt.
+module.sunshine.toast.busy = Sunshine đang đổi trạng thái. Thử lại sau giây lát.
+module.sunshine.toast.failed = Không đổi được Sunshine: {0}
+module.sunshine.toast.stream-started = Có thiết bị bắt đầu stream (đang có {0} thiết bị stream).
+module.sunshine.toast.stream-left = Có thiết bị ngừng stream (còn {0} thiết bị đang stream).
+module.sunshine.toast.stream-stopped = Đã ngừng stream. Hiện không còn ai stream.
+
+# --- errors
+module.sunshine.err.disabled = Windows không cho khởi động dịch vụ Sunshine vì kiểu khởi động của nó đang là vô hiệu.
+module.sunshine.err.timeout = Dịch vụ Sunshine không đổi trạng thái kịp.
+module.sunshine.err.start-type = Không đổi được kiểu khởi động: {0}
+module.sunshine.err.no-credentials = Hãy kết nối với Sunshine trước.
+module.sunshine.err.unauthorized = Sunshine từ chối tên người dùng hoặc mật khẩu đã lưu. Hãy kết nối lại.
+module.sunshine.err.no-web-password = Sunshine chưa có mật khẩu web. Mở trang web của nó, đặt tên người dùng và mật khẩu ở đó, rồi kết nối tại đây.
+module.sunshine.err.certificate = Trang web tại localhost không đưa ra chứng chỉ của chính Sunshine, nên Rigbay không gửi gì tới đó.
+module.sunshine.err.unreachable = Giao diện web của Sunshine không trả lời. Sunshine có đang bật không?
+module.sunshine.err.rejected = Sunshine không chấp nhận yêu cầu: {0}
+module.sunshine.err.failed = Có lỗi xảy ra: {0}
+module.sunshine.err.open-web = Không mở được trang web. Hãy tự mở {0} trong trình duyệt.
+
+# --- connect form
+module.sunshine.row.connect.header = Tài khoản web của Sunshine
+module.sunshine.row.connect.description = Tên người dùng và mật khẩu bạn đã đặt trên trang web của Sunshine.
+module.sunshine.row.connect.help = Rigbay kiểm tra bằng một yêu cầu tới giao diện web của Sunshine tại localhost, rồi lưu chúng đã mã hóa, chỉ dùng được với tài khoản Windows của bạn (bảo vệ dữ liệu của Windows), trong thư mục dữ liệu của module này. Chúng không bao giờ được ghi vào cài đặt, nhật ký hay ghi chú. Rigbay chỉ nói chuyện với giao diện web khi nó đưa ra chứng chỉ của chính Sunshine.
+module.sunshine.row.access.header = Kết nối
+module.sunshine.form.user = Tên người dùng
+module.sunshine.form.password = Mật khẩu
+module.sunshine.form.connect = Kết nối
+module.sunshine.row.forget.header = Quên mật khẩu đã lưu
+module.sunshine.row.forget.description = Xóa tên người dùng và mật khẩu đã lưu. Bật và tắt Sunshine vẫn dùng được.
+module.sunshine.button.forget = Quên
+module.sunshine.forget.done = Đã xóa mật khẩu đã lưu.
+module.sunshine.forget.failed = Không xóa được mật khẩu đã lưu.
+module.sunshine.access.none = Chưa kết nối
+module.sunshine.access.stored = Đã lưu, chưa kiểm tra
+module.sunshine.access.connected = Đã kết nối (Sunshine {0})
+module.sunshine.access.refused = Sunshine từ chối tên người dùng hoặc mật khẩu đã lưu
+module.sunshine.access.certificate = Chưa kết nối: trang web không đưa ra chứng chỉ của chính Sunshine
+module.sunshine.access.unreachable = Giao diện web của Sunshine không trả lời
+module.sunshine.access.no-password = Sunshine chưa có mật khẩu web
+module.sunshine.connect.checking = Đang kiểm tra...
+module.sunshine.connect.empty = Hãy nhập cả tên người dùng và mật khẩu.
+module.sunshine.connect.unauthorized = Sunshine từ chối tên người dùng hoặc mật khẩu này.
+module.sunshine.connect.no-password = Sunshine chưa có mật khẩu web. Mở trang web của nó, đặt mật khẩu ở đó, rồi kết nối tại đây.
+module.sunshine.connect.certificate = Chưa kết nối: trang web không đưa ra chứng chỉ của chính Sunshine nên không gửi gì cả.
+module.sunshine.connect.unreachable = Giao diện web của Sunshine không trả lời. Sunshine có đang bật không?
+module.sunshine.connect.not-stored = Mật khẩu đúng nhưng không lưu được.
+module.sunshine.connect.failed = Không kết nối được với Sunshine.
+module.sunshine.info.connect-first.header = Hãy kết nối với Sunshine trước
+module.sunshine.info.connect-first.description = Phần này cần tên người dùng và mật khẩu web của Sunshine. Bật và tắt Sunshine vẫn dùng được khi chưa có chúng.
+
+# --- paired devices
+module.sunshine.row.pair-name.header = Tên thiết bị
+module.sunshine.row.pair-name.description = Tên đặt cho thiết bị đang ghép. Để trống thì dùng tên Moonlight đã gửi.
+module.sunshine.row.pair-pin.header = Mã PIN
+module.sunshine.row.pair-pin.description = Bốn chữ số Moonlight hiện trên thiết bị.
+module.sunshine.row.pair-pin.help = Trong Moonlight chọn máy này. Nó hiện một mã PIN. Gõ mã đó vào đây rồi bấm Ghép. Ghép là việc của chính bạn: Rigbay không bao giờ tự làm và không có lệnh nào để ghép.
+module.sunshine.row.pair.header = Ghép thiết bị
+module.sunshine.row.pair.description = Ghép thiết bị đang hiện mã PIN.
+module.sunshine.button.pair = Ghép
+module.sunshine.validate.pin = Mã PIN gồm bốn chữ số.
+module.sunshine.pair.done = Đã ghép {0}.
+module.sunshine.pair.bad-pin = Mã PIN phải đúng bốn chữ số.
+module.sunshine.pair.bad-name = Tên thiết bị quá dài.
+module.sunshine.pair.nothing-waiting = Không có thiết bị nào đang chờ ghép. Hãy bắt đầu ghép trong Moonlight trước, rồi gõ mã PIN vào đây.
+module.sunshine.pair.several-waiting = Có nhiều thiết bị đang chờ ({0}). Gõ tên thiết bị bạn muốn vào ô "Tên thiết bị".
+module.sunshine.pair.not-accepted = Sunshine không chấp nhận mã PIN. Kiểm tra lại các chữ số rồi thử lại.
+module.sunshine.row.device.help = Cho phép hoặc chặn thiết bị này. Hủy ghép sẽ xóa nó, và phải ghép lại.
+module.sunshine.device.disabled = Đang bị chặn
+module.sunshine.row.unpair.header = Hủy ghép thiết bị này
+module.sunshine.row.unpair.description = Xóa thiết bị. Phải ghép lại mới stream được.
+module.sunshine.button.unpair = Hủy ghép
+module.sunshine.confirm.unpair = Hủy ghép thiết bị này? Phải ghép lại mới stream được.
+module.sunshine.unpair.done = Đã hủy ghép thiết bị.
+module.sunshine.row.unpair-all.header = Hủy ghép tất cả thiết bị
+module.sunshine.row.unpair-all.description = Xóa mọi thiết bị đã ghép.
+module.sunshine.button.unpair-all = Hủy ghép tất cả
+module.sunshine.confirm.unpair-all = Hủy ghép mọi thiết bị? Mỗi thiết bị phải ghép lại mới stream được.
+module.sunshine.unpair.all-done = Đã hủy ghép mọi thiết bị.
+
+# --- stream settings
+module.sunshine.category.video = Video
+module.sunshine.category.display = Màn hình
+module.sunshine.category.input = Điều khiển
+module.sunshine.category.network = Mạng
+module.sunshine.row.save-settings.header = Lưu cài đặt và khởi động lại Sunshine
+module.sunshine.row.save-settings.description = Chỉ ghi những cài đặt bạn đã đổi.
+module.sunshine.row.save-settings.help = Rigbay đọc lại cấu hình của Sunshine, chỉ đổi những cài đặt bạn đã đổi và giữ nguyên mọi dòng khác. Rigbay hỏi trước và liệt kê từng thay đổi. Sau đó Sunshine khởi động lại, việc này dừng luồng đang chạy.
+module.sunshine.button.save-settings = Lưu và khởi động lại
+module.sunshine.row.discard-settings.header = Bỏ các thay đổi
+module.sunshine.button.discard = Bỏ
+module.sunshine.settings.no-changes = Không có thay đổi
+module.sunshine.settings.pending = {0} thay đổi chưa lưu
+module.sunshine.settings.discarded = Đã bỏ các thay đổi.
+module.sunshine.save.done = Đã lưu {0} thay đổi. Sunshine đã khởi động lại.
+module.sunshine.restart.done = Sunshine đã khởi động lại.
+module.sunshine.save.declined = Chưa đổi gì cả.
+
+module.sunshine.set.sunshine_name.header = Tên máy chủ
+module.sunshine.set.sunshine_name.help = Tên Moonlight hiện cho máy này. Để trống thì dùng tên máy tính của Windows.
+module.sunshine.set.encoder.header = Bộ mã hóa video
+module.sunshine.set.encoder.help = Bộ mã hóa nào tạo video. Tự động chọn bộ tốt nhất cho máy này; các lựa chọn khác ép dùng bộ đó.
+module.sunshine.choice.encoder.auto = Tự động
+module.sunshine.choice.encoder.software = Phần mềm (CPU)
+module.sunshine.set.hevc_mode.header = Hỗ trợ HEVC (H.265)
+module.sunshine.set.hevc_mode.help = Sunshine có đưa HEVC cho client hay không.
+module.sunshine.choice.hevc_mode.0 = Sunshine tự quyết
+module.sunshine.choice.hevc_mode.1 = Không đưa ra
+module.sunshine.choice.hevc_mode.2 = Đưa ra, chỉ 4:2:0
+module.sunshine.choice.hevc_mode.3 = Đưa ra, kèm 10-bit (HDR)
+module.sunshine.set.av1_mode.header = Hỗ trợ AV1
+module.sunshine.set.av1_mode.help = Sunshine có đưa AV1 cho client hay không. Giao diện web của Sunshine không cho biết máy này có mã hóa AV1 được không.
+module.sunshine.choice.av1_mode.0 = Sunshine tự quyết
+module.sunshine.choice.av1_mode.1 = Không đưa ra
+module.sunshine.choice.av1_mode.2 = Đưa ra, chỉ 4:2:0
+module.sunshine.choice.av1_mode.3 = Đưa ra, kèm 10-bit (HDR)
+module.sunshine.set.nvenc_preset.header = Mức cài sẵn của bộ mã hóa NVIDIA
+module.sunshine.set.nvenc_preset.help = Chỉ dùng với bộ mã hóa NVIDIA. P1 nhanh nhất, P7 cho chất lượng tốt nhất với cùng bitrate.
+module.sunshine.set.nvenc_twopass.header = Chế độ hai lượt của NVIDIA
+module.sunshine.set.nvenc_twopass.help = Chỉ dùng với bộ mã hóa NVIDIA. Hai lượt cho chất lượng tốt hơn nhưng tốn thêm một chút tốc độ.
+module.sunshine.choice.nvenc_twopass.disabled = Tắt (một lượt)
+module.sunshine.choice.nvenc_twopass.quarter_res = Hai lượt, độ phân giải một phần tư
+module.sunshine.choice.nvenc_twopass.full_res = Hai lượt, độ phân giải đầy đủ
+
+module.sunshine.set.dd_configuration_option.header = Cấu hình thiết bị hiển thị
+module.sunshine.set.dd_configuration_option.help = Sunshine có đổi cách bố trí màn hình của bạn khi một luồng bắt đầu hay không.
+module.sunshine.choice.dd_configuration_option.disabled = Không đổi gì
+module.sunshine.choice.dd_configuration_option.verify_only = Chỉ kiểm tra màn hình đang hoạt động
+module.sunshine.choice.dd_configuration_option.ensure_active = Bảo đảm màn hình đang hoạt động
+module.sunshine.choice.dd_configuration_option.ensure_primary = Đặt màn hình làm màn hình chính
+module.sunshine.choice.dd_configuration_option.ensure_only_display = Chỉ dùng màn hình này
+module.sunshine.set.dd_resolution_option.header = Độ phân giải màn hình
+module.sunshine.set.dd_resolution_option.help = Sunshine có đặt màn hình theo độ phân giải của client hay không.
+module.sunshine.choice.dd_resolution_option.disabled = Không đổi
+module.sunshine.choice.dd_resolution_option.auto = Dùng độ phân giải của client
+module.sunshine.choice.dd_resolution_option.manual = Dùng độ phân giải đặt trong Sunshine
+module.sunshine.set.dd_refresh_rate_option.header = Tần số quét màn hình
+module.sunshine.set.dd_refresh_rate_option.help = Sunshine có đặt màn hình theo tần số quét của client hay không.
+module.sunshine.choice.dd_refresh_rate_option.disabled = Không đổi
+module.sunshine.choice.dd_refresh_rate_option.auto = Dùng tần số quét của client
+module.sunshine.choice.dd_refresh_rate_option.manual = Dùng tần số đặt trong Sunshine
+module.sunshine.set.dd_hdr_option.header = HDR của màn hình
+module.sunshine.set.dd_hdr_option.help = Sunshine có bật hoặc tắt HDR trên màn hình cho khớp với client hay không.
+module.sunshine.choice.dd_hdr_option.disabled = Không đổi
+module.sunshine.choice.dd_hdr_option.auto = Khớp với client
+module.sunshine.set.dd_config_revert_delay.header = Chờ trước khi hoàn lại thay đổi màn hình
+module.sunshine.set.dd_config_revert_delay.help = Sunshine chờ bao lâu sau khi luồng kết thúc rồi mới trả màn hình về như cũ, tính bằng mili giây.
+module.sunshine.set.output_name.header = Màn hình xuất
+module.sunshine.set.output_name.help = Màn hình nào được ghi hình. Để trống thì dùng màn hình chính. Trang web của Sunshine liệt kê tên các màn hình.
+
+module.sunshine.set.gamepad.header = Tay cầm giả lập
+module.sunshine.set.gamepad.help = Loại tay cầm mà bộ điều khiển của client hiện thành trên máy này.
+module.sunshine.choice.gamepad.auto = Tự động
+module.sunshine.set.controller.header = Cho phép tay cầm
+module.sunshine.set.controller.help = Client có được dùng tay cầm hay không.
+module.sunshine.set.keyboard.header = Cho phép bàn phím
+module.sunshine.set.keyboard.help = Client có được gõ phím trên máy này hay không.
+module.sunshine.set.mouse.header = Cho phép chuột
+module.sunshine.set.mouse.help = Client có được di chuột trên máy này hay không.
+
+module.sunshine.set.lan_encryption_mode.header = Mã hóa trong mạng nội bộ
+module.sunshine.set.lan_encryption_mode.help = Luồng có được mã hóa giữa máy này và thiết bị trong mạng của bạn hay không.
+module.sunshine.choice.lan_encryption_mode.0 = Không mã hóa
+module.sunshine.choice.lan_encryption_mode.1 = Mã hóa nếu client làm được
+module.sunshine.choice.lan_encryption_mode.2 = Luôn mã hóa
+module.sunshine.set.wan_encryption_mode.header = Mã hóa qua internet
+module.sunshine.set.wan_encryption_mode.help = Luồng có được mã hóa giữa máy này và thiết bị ngoài mạng của bạn hay không.
+module.sunshine.choice.wan_encryption_mode.0 = Không mã hóa
+module.sunshine.choice.wan_encryption_mode.1 = Mã hóa nếu client làm được
+module.sunshine.choice.wan_encryption_mode.2 = Luôn mã hóa
+module.sunshine.set.upnp.header = Tự mở cổng (UPnP)
+module.sunshine.set.upnp.help = Sunshine có nhờ router mở các cổng stream hay không.
+module.sunshine.set.origin_web_ui_allowed.header = Ai được mở giao diện web
+module.sunshine.set.origin_web_ui_allowed.help = Máy nào được mở trang web của Sunshine. Cẩn thận: cho phép internet nghĩa là ai cũng truy cập được.
+module.sunshine.choice.origin_web_ui_allowed.pc = Chỉ máy này
+module.sunshine.choice.origin_web_ui_allowed.lan = Máy trong mạng nội bộ
+module.sunshine.choice.origin_web_ui_allowed.wan = Bất kỳ ai, kể cả từ internet
+
+# --- apps
+module.sunshine.row.app-new.header = Thêm ứng dụng
+module.sunshine.row.app-name.header = Tên
+module.sunshine.row.app-cmd.header = Lệnh
+module.sunshine.row.app-cmd.description = Chương trình Sunshine chạy khi client mở ứng dụng này. Để trống là mục chỉ có màn hình desktop.
+module.sunshine.row.app-dir.header = Thư mục làm việc
+module.sunshine.row.app-image.header = Ảnh
+module.sunshine.row.app-prep-do.header = Lệnh chuẩn bị (trước khi stream)
+module.sunshine.row.app-prep-do.description = Chạy trên máy này trước khi ứng dụng khởi động. Ở đây chỉ hiện lệnh đầu tiên.
+module.sunshine.row.app-prep-undo.header = Lệnh hoàn tác (sau khi stream)
+module.sunshine.row.app-prep-admin.header = Chạy các lệnh chuẩn bị bằng quyền quản trị
+module.sunshine.row.app-detached.header = Lệnh chạy tách rời
+module.sunshine.row.app-detached.description = Chạy cùng ứng dụng và không chờ nó xong. Ở đây chỉ hiện lệnh đầu tiên.
+module.sunshine.row.app-admin.header = Chạy ứng dụng bằng quyền quản trị
+module.sunshine.row.app-admin.description = Ứng dụng có toàn quyền trên máy này. Chỉ bật cho chương trình bạn tin tưởng.
+module.sunshine.row.app-extra.header = Các mục khác
+module.sunshine.row.app-extra.description = Ứng dụng này có thêm lệnh chuẩn bị hoặc lệnh tách rời mà trang này không hiện. Chúng được giữ nguyên. Hãy sửa chúng trên trang web của Sunshine.
+module.sunshine.app.extra = Còn {0} lệnh được giữ nguyên
+module.sunshine.row.app-save.header = Lưu ứng dụng này
+module.sunshine.button.app-save = Lưu
+module.sunshine.button.app-add = Thêm
+module.sunshine.row.app-delete.header = Xóa ứng dụng này
+module.sunshine.button.app-delete = Xóa
+module.sunshine.app.new = Thêm ứng dụng {0}
+module.sunshine.app.edit = Đổi ứng dụng {0}
+module.sunshine.app.delete = Xóa ứng dụng {0}
+module.sunshine.app.warn-elevated = Ứng dụng này chạy bằng quyền quản trị: lệnh của nó có toàn quyền trên máy này.
+module.sunshine.app.saved = Đã lưu ứng dụng.
+module.sunshine.app.bad-name = Hãy đặt tên cho ứng dụng (tối đa 200 ký tự).
+module.sunshine.app.changed = Danh sách ứng dụng của Sunshine đã đổi trong lúc đó. Đã tải lại: hãy kiểm tra rồi thử lại.
+
+# --- status and actions
+module.sunshine.row.streaming.header = Đang stream
+module.sunshine.row.streaming.description = 1 khi có ít nhất một thiết bị đang stream, ngược lại là 0.
+module.sunshine.row.clients.header = Thiết bị đang stream
+module.sunshine.row.clients.description = Số thiết bị đang stream lúc này.
+module.sunshine.row.paired.header = Thiết bị đã ghép
+module.sunshine.row.paired.description = Số thiết bị đã ghép với Sunshine.
+module.sunshine.chart.streaming = Đang stream
+module.sunshine.row.web.header = Trang web của Sunshine
+module.sunshine.row.web.description = Mở trang web của chính Sunshine trong trình duyệt. Trình duyệt sẽ cảnh báo về chứng chỉ, vì Sunshine tự tạo ra nó.
+module.sunshine.button.open-web = Mở
+module.sunshine.web.ok = Mở https://localhost:{0}
+module.sunshine.web.no-password = Mở https://localhost:{0} (chưa đặt mật khẩu: hãy đặt ở đó)
+module.sunshine.web.certificate = https://localhost:{0} không đưa ra chứng chỉ của chính Sunshine
+module.sunshine.web.unreachable = https://localhost:{0} không trả lời
+module.sunshine.web.failed = https://localhost:{0} trả lời không như mong đợi
+module.sunshine.row.restart.header = Khởi động lại Sunshine
+module.sunshine.row.restart.description = Khởi động lại Sunshine qua giao diện web của nó. Luồng đang chạy sẽ dừng.
+module.sunshine.button.restart = Khởi động lại
+module.sunshine.row.close-app.header = Buộc đóng ứng dụng đang chạy
+module.sunshine.row.close-app.description = Đóng ứng dụng mà client đã mở. Mọi thứ chưa lưu trong đó sẽ mất.
+module.sunshine.button.close-app = Đóng ứng dụng
+module.sunshine.link.sunshine = Tài liệu Sunshine
+module.sunshine.link.moonlight = Moonlight (phía client)
+
+# --- metrics
+module.sunshine.metric.running = Sunshine đang chạy
+module.sunshine.metric.running.description = 1 khi dịch vụ Sunshine đang chạy, ngược lại là 0.
+module.sunshine.metric.streaming = Đang stream
+module.sunshine.metric.streaming.description = 1 khi có ít nhất một thiết bị đang stream, ngược lại là 0. Lấy từ nhật ký của chính Sunshine.
+module.sunshine.metric.clients = Thiết bị đang stream
+module.sunshine.metric.clients.description = Số thiết bị đang stream lúc này, lấy từ nhật ký của chính Sunshine.
+module.sunshine.metric.paired = Thiết bị đã ghép
+module.sunshine.metric.paired.description = Số thiết bị đã ghép với Sunshine. Chỉ đọc khi bạn đã kết nối.
+
+# --- command line
+module.sunshine.cmd.status = Cho biết Sunshine đang bật hay tắt, có thiết bị nào đang stream không và Rigbay đã kết nối chưa.
+module.sunshine.cmd.status-usage = rigbay sunshine status
+module.sunshine.cmd.status-service = Sunshine: {0} (kiểu khởi động: {1})
+module.sunshine.cmd.status-streaming = Đang stream: {0} ({1} thiết bị)
+module.sunshine.cmd.status-no-log = Đang stream: không rõ (không đọc được nhật ký của Sunshine)
+module.sunshine.cmd.status-web = Giao diện web: https://localhost:{0}
+module.sunshine.cmd.status-access = Đã kết nối bằng mật khẩu đã lưu: {0}
+module.sunshine.cmd.on = Bật Sunshine bằng cách khởi động dịch vụ Windows của nó. Hỏi trước.
+module.sunshine.cmd.on-usage = rigbay sunshine on
+module.sunshine.cmd.off = Tắt Sunshine bằng cách dừng dịch vụ Windows của nó. Hỏi trước; luồng đang chạy sẽ dừng.
+module.sunshine.cmd.off-usage = rigbay sunshine off
+module.sunshine.preview.turn-on = Khởi động dịch vụ Windows SunshineService.
+module.sunshine.preview.turn-off = Dừng dịch vụ Windows SunshineService. Luồng đang chạy sẽ dừng.
+module.sunshine.cmd.already-on = Sunshine đã bật rồi. Chưa đổi gì cả.
+module.sunshine.cmd.already-off = Sunshine đã tắt rồi. Chưa đổi gì cả.
+module.sunshine.cmd.turned-on = Sunshine đã bật.
+module.sunshine.cmd.turned-off = Sunshine đã tắt.
+module.sunshine.cmd.turned-off-stream = Sunshine đã tắt. Luồng đang chạy đã dừng.
+module.sunshine.cmd.not-running = Module Stream game không chạy.
+module.sunshine.cmd.busy = Sunshine đang đổi trạng thái. Thử lại sau giây lát.
+module.sunshine.cmd.not-confirmed = Chưa xác nhận. Chưa đổi gì cả.
+module.sunshine.cmd.failed = Không đổi được Sunshine: {0}
