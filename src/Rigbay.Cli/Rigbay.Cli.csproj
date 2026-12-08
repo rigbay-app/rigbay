@@ -11,6 +11,12 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsPackable>false</IsPackable>
+    <!-- version resource like Rigbay.App.exe: a plain "0.1.5" (no +commit suffix), so the release zip is the same bytes from any clone -->
+    <Product>Rigbay</Product>
+    <AssemblyTitle>rigbay</AssemblyTitle>
+    <Description>rigbay: the command line and MCP server for Rigbay</Description>
+    <Company>Rigbay contributors</Company>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
