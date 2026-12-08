@@ -1,6 +1,6 @@
 # AG1 design: the agent interface (protocol v2 on the instance pipe, `rigbay.exe --json`)
 
-Status: draft for the coordinator (2026-12-08). Owner decisions 1a (every change approved in the window, each time, nothing remembered),
+Status: approved by the coordinator on 2026-12-08 with changes A to E (folded in below, marked "(A)" to "(E)"). Owner decisions 1a (every change approved in the window, each time, nothing remembered),
 2a (local only) and "no secrets out" are taken as fixed. AG2 (MCP server, packaging, SKILL.md) builds on sections 2 to 4.
 
 ## 1. Pieces
@@ -57,11 +57,11 @@ Reads and `free` ops need no approval. Every `write` op is one request = one dia
 |---|---|---|---|---|
 | `hello` | `hello` | free | | `protocol`, `app_version`, `host_api`, `abstractions`, `language`, `agents_allowed`, `pid`. Answers even when agents are off. |
 | `status` | `status` | read | | versions, language, module counts by state, `restart_required`, pending module operation, `pending_request` (id, op, module, asked_at, caller) or null, window shown or in tray. |
-| `describe` | `describe [module]` | read | `module?` | `ops[]` (the catalog), `errors[]` (code, exit, meaning), `modules[]`: id, name, state, `verbs[]` (verb, access, usage, description, effect text and kind, has_preview, undo_verb), `rows[]` (id, kind, header, writable). |
+| `describe` | `describe [module]` | read | `module?` | `ops[]` (the catalog), `errors[]` (code, exit, meaning), `modules[]`: id, name, state, `verbs[]` (verb, access, usage, description, effect text and kind, has_preview, undo_verb), `rows[]` (id, kind, header, writable). (E) If rows for every module take more than about 2 s on the demo set, rows become opt-in with `describe <module>`; the result is recorded in AGENT.md. |
 | `modules.list` | `modules list` | read | | per module: id, name, version, lifecycle, bay state, reason, enabled_by_user, pending (update/restart, version), declarations (admin, network, registry, services, probe paths), host API range, has_page. |
 | `modules.catalog` | `modules catalog` | read | | registry state (fresh, cached at, offline, unreachable, invalid), `available[]` (id, name, version, state, installed_version, size, sha256, repository, declares summary, pending op), `installed[]` (id, version, update, previous_version, pending op), current operation and progress, last failure per module. |
 | `modules.check` | `modules check` | read | | One registry request, exactly as the Modules page "Check" (network read; sets the last-check time). Then the catalog. |
-| `modules.install` / `.update` | `modules install <id>` | write | `id` | Dialog: name, version, repository, SHA-256, size, declarations (for update: the new ones). Runs `ModuleManager.InstallAsync/UpdateAsync`; the result says a restart is needed. |
+| `modules.install` / `.update` | `modules install <id>` | write | `id` | (A) Only from the configured registry, by module id: no zip path, file or URL is accepted through this layer. Dialog: name, version, repository, SHA-256, size, declarations (for update: the new ones). Runs `ModuleManager.InstallAsync/UpdateAsync`; the result says a restart is needed. |
 | `modules.remove` / `.rollback` / `.undo` | `modules remove <id>` | write | `id` | Same calls as the Modules page buttons. |
 | `modules.enable` / `.disable` | `modules enable <id>` | write | `id` | `ModulePage.ToggleAsync`. The dialog lists the declarations when the owner never saw them; approving counts as having seen them (same as the turn-on dialog). |
 | `page.get` | `page get <module>` | read | `module` | The page tree (section 4). An off module gives its last page with `running:false`. |
@@ -138,6 +138,9 @@ Outcomes map: `Applied` -> ok with `value` read back (and `adjusted:true` when t
    - verb: the command line `rigbay <module> <verb> <args>` in bold, the `Preview` text, the effect text and kind, "Undo: <undo verb>" or "The module did not
      say what this changes" for a verb without metadata.
    - module ops: name, version, repository, SHA-256, size, declarations; settings: "<setting>: <old> → <new>"; app: "Restart Rigbay" / "Quit Rigbay".
+   (D) When the window cannot come forward (it is in the tray, minimised, or Windows refused the focus change because another app, for example a
+   full-screen game, is in front), one notification is raised through the existing tray-balloon path: "An agent asks to change Rigbay. Open Rigbay to
+   answer." None when the window is already in front. Focus is taken exactly as the existing approval dialog takes it (`ShowFromTray`), not more.
    Caption: "Runs once, in this order, now. Nothing is remembered." Buttons: "Approve N change(s)" (accent) and "Deny"; focus starts on Deny (DL-1).
    The whole content is in a `ScrollViewer` (max 480 px). Closing the dialog = no. Keys `agent.*` (en, vi).
 5. The request waits up to `wait`. Not answered: `pending` with `data.request`; the dialog stays open until the owner answers, the agent sends
@@ -156,6 +159,8 @@ same module id, fewer than 3 answers in this action, and
   `RevertDescriptionKey` for a revert; the prompt sees the resolved text, not the key, so "same key" is checked as "same text of that key");
 - verb action: H1's rule exactly: the question's kind equals the verb's declared `Effect.Kind`, or any kind when the verb declared none.
 
+(C) The scope is closed by a flag when its action ends (`Close()` in a `finally`), not only by the `AsyncLocal` leaving the flow: a task the module starts during the action keeps the `AsyncLocal`, and a question it asks after the action returned goes to the normal dialog (tested).
+
 Each answer is logged (`agent: the approved request answered '<effect>' | <detail> with yes`). Anything else goes to the normal dialog. Nothing is
 stored; there is no session.
 
@@ -173,14 +178,20 @@ stored; there is no session.
 - **Caller.** `GetNamedPipeClientProcessId`, then `QueryFullProcessImageName` with `PROCESS_QUERY_LIMITED_INFORMATION`; shown in the dialog and the
   audit line. Not a security boundary (any process of the user can call), it tells the owner who asks.
 
-**What the old `cmd` path allows today without a dialog** (report only, not changed; any process of the user, medium integrity included):
+(B) **The old path is closed to non-elevated callers.** `["cmd", ...]` and `["quit"]` are accepted only when the caller's token is High integrity or
+above, decided by impersonating the client (`ImpersonateNamedPipeClient`, the thread token's `TokenIntegrityLevel`, `RevertToSelf`), never by the pid. A
+medium caller gets exit 2 "use rigbay.exe: changes from other programs need the owner's approval" and a log line. `["show"]` stays open to the user's
+processes. The legitimate callers are all elevated (Rigbay.App.exe verb forwarding and `--uninstall-cleanup`, which run under `requireAdministrator`; the
+install and uninstall scripts, which call those; the second start, which sends `show`; the self-test); each is checked and listed in the report.
+
+**What the old `cmd` path allowed before (B)** (found while designing; any process of the user, medium integrity included):
 `quit` (Rigbay quits, modules shut down); `show`; every `ReadOnly` verb, including the ones that change module state: `watch pause|resume` (mutes the
 owner's alerts up to 24 h), `demo-plan-target profile`; `recorder start|stop` (declared `Writes`, but the handlers write a CSV / end the owner's
 recording without asking); `plans revoke` and `plans forget` (edit the admin-only plan files: a scene stops working; a run can no longer be undone);
 **`plans undo <run>`, which runs the undo steps of an open plan run under H1's plan scope, so the target modules' own questions are answered yes
 without a dialog** (only the recorded undo of steps the owner approved, still a hardware/system write); `demo-plan-owner start|end|revoke` (test
 module). Verbs that write and call the approval API (xtu apply, predatorsense fan, steam-bypass on/off, sunshine on/off, tunnel on/off) show the
-dialog. The kill switch does not cover the old path (it is `Rigbay.App.exe`'s own forwarding).
+dialog. The kill switch does not cover the old path (it is `Rigbay.App.exe`'s own forwarding, now elevated callers only).
 
 ## 8. Kill switch and test pipe
 
