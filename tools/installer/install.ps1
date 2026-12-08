@@ -10,7 +10,9 @@
     2. copies the app to %ProgramFiles%\Rigbay (stops a running Rigbay first; an upgrade keeps settings and modules);
     3. creates %ProgramData%\Rigbay\modules, writable only by Administrators and SYSTEM;
     4. adds a Start menu shortcut, a scheduled task "Rigbay" that starts Rigbay in the tray at logon (15 s delay,
-       highest privileges, no prompt), and an entry in Settings > Apps > Installed apps.
+       highest privileges, no prompt), and an entry in Settings > Apps > Installed apps;
+    5. only with -AddToPath: adds the program folder to the signed-in user's PATH, so that rigbay.exe (the command line and
+       MCP server for agents, installed next to Rigbay.App.exe) can be called by name. The machine PATH is never changed.
   Nothing is signed: Windows SmartScreen may warn when you first run the downloaded files.
 
 .PARAMETER Root
@@ -35,6 +37,14 @@
   When this script had to open an elevated window, close it at the end without waiting for Enter (for scripts).
 .PARAMETER SkipPrerequisiteCheck
   Do not check the prerequisites (tests on a machine that has them anyway; Rigbay will not start without them).
+.PARAMETER AddToPath
+  Add the program folder to the PATH of the signed-in user (user PATH only; off by default), so "rigbay" works in a new terminal.
+  It is recorded in <DataRoot>\path-added.json; uninstall.ps1 removes that entry again, and only when this script added it
+  (a folder that was already on PATH is left as it was). Running programs keep their old PATH; new ones see it.
+.PARAMETER PathKey
+  TEST ONLY. Registry key whose "Path" value -AddToPath changes, for example HKCU:\Software\<test>\Environment. Default: the real
+  Environment key of the signed-in user (HKEY_USERS\<their SID>\Environment, which is HKCU:\Environment for that user). With a test
+  key no change message is broadcast to running programs.
 
 .EXAMPLE
   .\install.ps1
@@ -42,6 +52,8 @@
   .\install.ps1 -WhatIf          # shows every step, changes nothing
 .EXAMPLE
   .\install.ps1 -Root D:\Apps\Rigbay -NoTask
+.EXAMPLE
+  .\install.ps1 -AddToPath       # also puts rigbay.exe on your PATH
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(
@@ -55,6 +67,8 @@ param(
     [string]$UninstallKeyRoot = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
     [switch]$NoUninstallEntry,
     [switch]$SkipPrerequisiteCheck,
+    [switch]$AddToPath,
+    [string]$PathKey,
     [switch]$NoPause,
     [switch]$Relaunched
 )
@@ -266,6 +280,74 @@ if ($PSCmdlet.ShouldProcess($modulesDir, 'Create (or keep) the modules folder; w
     }
 }
 
+# ------------------------------------------------------------------------------------------------------- rigbay.exe on PATH
+# The program folder holds rigbay.exe (command line and MCP server for agents). -AddToPath puts that folder on the signed-in user's
+# PATH (never the machine PATH) and records what it did in <DataRoot>\path-added.json (admin-only folder), so uninstall.ps1 removes
+# exactly that entry, and only when this script added it. A folder that is already on PATH is left as it is and not recorded.
+function Resolve-PathTarget {
+    if ($PathKey) { return @{ Key = $PathKey; User = "test key $PathKey"; Real = $false } }
+    # the user who signs in: when another administrator account confirmed the elevation, HKCU here is that account's, not theirs
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $user = $me.Name
+    $sid = $me.User.Value
+    $console = (Invoke-Child '(Get-CimInstance Win32_ComputerSystem).UserName' | Select-Object -First 1)
+    if ($console -and ("$console".Trim() -ine $me.Name)) {
+        $user = "$console".Trim()
+        try { $sid = (New-Object Security.Principal.NTAccount $user).Translate([Security.Principal.SecurityIdentifier]).Value } catch { return $null }
+    }
+    if (-not (Test-Path "Registry::HKEY_USERS\$sid")) { return $null }
+    return @{ Key = "Registry::HKEY_USERS\$sid\Environment"; User = $user; Real = $true }
+}
+function Get-UserPath([string]$key) {
+    $r = @{ Exists = $false; Value = ''; Kind = [Microsoft.Win32.RegistryValueKind]::ExpandString }
+    if (-not (Test-Path $key)) { return $r }
+    $item = Get-Item $key
+    if (@($item.GetValueNames()) -contains 'Path') {
+        $r.Exists = $true
+        $r.Value = [string]$item.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $r.Kind = $item.GetValueKind('Path')
+    }
+    return $r
+}
+function Test-PathHas([string]$value, [string]$dir) {
+    foreach ($e in ($value -split ';')) {
+        $t = $e.Trim()
+        if ($t -and ([Environment]::ExpandEnvironmentVariables($t).TrimEnd('\') -ieq $dir.TrimEnd('\'))) { return $true }
+    }
+    return $false
+}
+function Send-EnvironmentChange {
+    # WM_SETTINGCHANGE "Environment" to every top-level window: Explorer reloads the user environment, so programs started from now on
+    # get the new PATH (running ones keep theirs). Sent with a 5 s timeout per window so a hung program cannot stop the install.
+    try {
+        Add-Type -Namespace RigbayInstall -Name Native -MemberDefinition '[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);'
+        $out = [UIntPtr]::Zero
+        [void][RigbayInstall.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$out)
+    }
+    catch { Say "  (could not tell running programs: $($_.Exception.Message); sign out and in again if a new terminal does not find rigbay)" }
+}
+if ($AddToPath) {
+    Step 'rigbay.exe on PATH'
+    $pathMarker = Join-Path $DataRoot 'path-added.json'
+    $target = Resolve-PathTarget
+    if (-not $target) { Say 'The Environment key of the signed-in user was not found, so PATH was not changed. Add the folder yourself if you want it.' }
+    else {
+        $cur = Get-UserPath $target.Key
+        if (Test-PathHas $cur.Value $Root) { Say "$Root is already on the PATH of $($target.User); nothing added." }
+        elseif ($PSCmdlet.ShouldProcess("the PATH of $($target.User) ($($target.Key))", "Add $Root (user PATH only)")) {
+            $new = if ([string]::IsNullOrEmpty($cur.Value)) { $Root } else { $cur.Value.TrimEnd(';') + ';' + $Root }
+            if (-not (Test-Path $target.Key)) { New-Item -Path $target.Key -Force | Out-Null }
+            New-ItemProperty -Path $target.Key -Name 'Path' -Value $new -PropertyType $cur.Kind -Force | Out-Null
+            if (-not (Test-Path $DataRoot)) { Set-AdminOnly $DataRoot }
+            $record = [ordered]@{ key = $target.Key; entry = $Root; created = (-not $cur.Exists); real = $target.Real; user = $target.User; added = (Get-Date).ToString('o') }
+            [IO.File]::WriteAllText($pathMarker, ($record | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+            if ($target.Real) { Send-EnvironmentChange }
+            Say "Added $Root to the PATH of $($target.User). A new terminal finds rigbay; open ones keep their old PATH."
+            Say 'uninstall.ps1 removes this entry again.'
+        }
+    }
+}
+
 # ---------------------------------------------------------------------------------------------------------------- shortcut
 $lnk = Join-Path $ShortcutDir 'Rigbay.lnk'
 if (-not $NoShortcut) {
@@ -362,6 +444,8 @@ else {
     else { Say "Start it with: $rootExe" }
     Say 'First start: open Modules and install the modules you want; each one stays off until you turn it on.'
     Say 'Windows SmartScreen may warn about the first start, because the files are not signed.'
+    $cliExe = Join-Path $Root 'rigbay.exe'
+    if (Test-Path $cliExe) { Say "For scripts and AI agents: $cliExe (rigbay help; MCP server: rigbay mcp --help). Every change it asks for waits for your Approve in Rigbay." }
     if ($Relaunched -and -not $NoPause) { Read-Host 'Press Enter to close this window' | Out-Null }
 }
 exit 0

@@ -15,6 +15,17 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rigbay.Cli\Rigbay.Cli.csproj" />
+    <!-- the real agent service and pipe server of Rigbay, for the MCP tests that compare tools/list with describe. Under the alias "core":
+         rigbay.exe links AgentWire.cs and AgentCatalog.cs, so both assemblies define those types. -->
+    <ProjectReference Include="..\..\src\Rigbay.Core\Rigbay.Core.csproj" Aliases="core" />
+    <ProjectReference Include="..\Rigbay.AgentTestModule\Rigbay.AgentTestModule.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyAgentTestModule" AfterTargets="Build">
+    <ItemGroup>
+      <AgentModuleFiles Include="$(MSBuildThisFileDirectory)..\Rigbay.AgentTestModule\bin\$(Configuration)\net8.0\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(AgentModuleFiles)" DestinationFiles="@(AgentModuleFiles->'$(OutDir)module-templates\agent-test\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
 
 </Project>

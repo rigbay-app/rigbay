@@ -1,8 +1,8 @@
-# Agents: `rigbay.exe` and protocol v2
+# Agents: `rigbay.exe`, MCP and protocol v2
 
 Programs (a terminal, a script, an AI agent) can read everything the Rigbay window shows and ask for any change the window can make. They
-talk to the running app over its own named pipe, either with `rigbay.exe` or by writing JSON lines to the pipe themselves. The design and
-the reasons behind it are in `docs/plan/AG-DESIGN.md`; this page is the reference.
+talk to the running app over its own named pipe, with `rigbay.exe`, with its MCP server (`rigbay mcp`, for AI agents), or by writing JSON
+lines to the pipe themselves. The design and the reasons behind it are in `docs/plan/AG-DESIGN.md`; this page is the reference.
 
 ## The three rules
 
@@ -17,14 +17,19 @@ the reasons behind it are in `docs/plan/AG-DESIGN.md`; this page is the referenc
 
 ## Getting `rigbay.exe`
 
-`src/Rigbay.Cli` builds `rigbay.exe` (console, `asInvoker`, .NET 10, no WinUI and no Rigbay DLLs):
+`rigbay.exe` is in the release zip and is installed next to `Rigbay.App.exe` (`C:\Program Files\Rigbay\rigbay.exe` by default). It is one
+file (console, `asInvoker`, .NET 10 framework-dependent like the app, no WinUI and no Rigbay DLLs), so it runs from a normal shell without
+a UAC prompt. To call it as plain `rigbay`, install with `install.ps1 -AddToPath`: it adds the program folder to **your user PATH** (not
+the machine PATH; off by default) and notes that it did, and `uninstall.ps1` removes the entry only when the installer added it. Open a
+new terminal after that.
+
+From source, `tools\build.ps1` publishes it into `tools\out\app` with the release settings, or alone:
 
 ```
-dotnet publish src\Rigbay.Cli\Rigbay.Cli.csproj -c Release -o tools\out\app
+dotnet publish src\Rigbay.Cli\Rigbay.Cli.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o tools\out\app
 ```
 
-Put it next to `Rigbay.App.exe` so that `rigbay app start` finds the app. It is not in the release zip or the installer yet (AG2 packages
-it together with the MCP server).
+Keep it next to `Rigbay.App.exe` so that `rigbay app start` finds the app.
 
 ## Quick start
 
@@ -50,6 +55,65 @@ whole `args` object and wins over the words.
 
 Exit codes: **0** ok, **1** failed or denied (also `busy`, `conflict`, `disabled`, `unavailable`, `module_not_running`), **2** usage, unknown
 op, bad arguments or not found, **3** Rigbay is not running, **4** pending (`rigbay wait <request>`).
+
+## MCP: `rigbay mcp`
+
+`rigbay mcp` is an MCP server on stdio for AI agents (Claude Code and other MCP clients). The client starts it as a child process; each tool
+call becomes one protocol v2 request on the pipe, so the three rules above hold unchanged: reads answer at once, every change waits for the
+owner's **Approve** in the Rigbay window, there is no network listener, and no secret is in any result. It needs no rights of its own.
+
+Add it to Claude Code (use the folder Rigbay is installed in):
+
+```
+claude mcp add rigbay -- "C:\Program Files\Rigbay\rigbay.exe" mcp
+```
+
+Other MCP clients take the same command in their JSON configuration:
+
+```json
+{
+  "mcpServers": {
+    "rigbay": {
+      "command": "C:\\Program Files\\Rigbay\\rigbay.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Options: `rigbay --pipe-suffix <name> mcp` talks to a test instance (below); `mcp --wait <s>` sets how long a change waits for the owner
+before the tool answers pending (0 to 600, default 50).
+
+- **Tools.** One tool per op of the table below, named after the op with `_` for the dot: `status`, `describe`, `page_get`, `page_set`,
+  `verbs_run`, `modules_install`, `wait`, `cancel`, `app_start` and the rest, in the catalog's order. The list is static (no
+  `listChanged`): module ids, verbs and row ids are arguments, found with `describe` and `page_get`. Each tool's `inputSchema` is the op's
+  arguments as JSON Schema (types, `enum`, `required`, `additionalProperties: false`), and the descriptions are written for an agent:
+  a change says that it waits for the owner to approve in the Rigbay window.
+- **`wait` argument.** Changes, `verbs_run` and `wait` take an extra `wait` (seconds, 0 to 600) for that one call; the default is 50 s, below
+  the 60 s request timeout many clients use, so the client does not give up first.
+- **Results.** Success: the reply's `data` as JSON text, and the same as `structuredContent` (wrapped as `{"data": ...}` when it is not an
+  object). An error is a tool result with `isError: true`, text `error <code>: <message>` and `structuredContent`
+  `{"error": {"code", "message"}, "hint", "data"}`; the codes are those of the table below. `not_running` carries the hint to call
+  `app_start`; `denied` says not to repeat the identical request; `disabled` says that "Allow agents" is off.
+- **Pending** is not an error: the result says `PENDING`, and `structuredContent` is
+  `{"status": "pending", "request": "<id>", "next": {"tool": "wait", "arguments": {"request": "<id>"}}, ...}`. The dialog stays open;
+  calling `wait` with that id returns the outcome (call it again while it is still pending), `cancel` withdraws it.
+- **Annotations.** `readOnlyHint` on every read; `destructiveHint` on `modules_remove`, `plans_revoke` and `app_quit`, and not set on
+  `page_press`, `page_apply` and `verbs_run` (the module decides what they do, so the MCP default "may be destructive" applies);
+  `idempotentHint` on `page_set`, `settings_set`, `modules_enable`, `modules_disable`, `modules_remove`, `plans_revoke`, `app_show`,
+  `app_start` and `cancel`; `openWorldHint` only on `modules_check`, `modules_install` and `modules_update` (the registry and GitHub).
+- **Protocol.** JSON-RPC 2.0, one message per line (UTF-8, at most 4 MiB). Only protocol messages are written to stdout; diagnostics go to
+  stderr. Versions: `2026-07-28` (stateless: `server/discover`, the version and client capabilities in every request's `_meta`) and the
+  `initialize` handshake of `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Calls run concurrently; `notifications/cancelled`
+  only stops waiting for a call and sends no result. It does not withdraw anything: a change still waiting for the owner stays open in the
+  window and runs if the owner approves it. `status` shows its request id (sending the identical request again also returns it), and
+  `cancel` with that id withdraws it. When stdin closes the server finishes the calls in flight and exits 0.
+
+**The skill.** `rigbay skill` prints a `SKILL.md` for agents that read skills (Claude Code and others): the commands in groups with one
+example each, `--json`, the exit and error codes, the approval rules, and "start with `rigbay status --json` and `rigbay describe --json`".
+It is generated from the op catalog; what differs per machine (modules, verbs, rows, readings) is left to `describe`. The committed copy
+is [`docs/agent-skill/SKILL.md`](agent-skill/SKILL.md); after a change to the catalog regenerate it with
+`rigbay skill --out docs/agent-skill/SKILL.md` (a test fails while the two differ).
 
 ## The pipe and protocol v2
 
@@ -190,6 +254,7 @@ Never point a test at the owner's running Rigbay. Give the test instance its own
 Rigbay.App.exe --allow-multi --data <scratch> --modules <scratch modules> --pipe-suffix t1
 rigbay --pipe-suffix t1 status              (or set RIGBAY_PIPE_SUFFIX=t1)
 rigbay --pipe-suffix t1 app start --app-args "--data <scratch> --modules <scratch modules>"
+rigbay --pipe-suffix t1 mcp                  the MCP server for that instance
 ```
 
 A suffix is 1 to 32 letters, digits, `_` or `-`. With `--allow-multi` and no suffix the instance has no pipe at all. `app start` with a
@@ -218,3 +283,20 @@ Not verified: the notification when the window cannot come forward (the window w
 this layer (only demo modules were written); `modules install/update/remove` against the real registry; `app restart`; `--uninstall-cleanup`
 and the install scripts against the new pipe (they are elevated, which the self-test's forwarded command shows for the same code path);
 Narrator on the dialog.
+
+MCP and packaging, verified (2026-12-08): `Rigbay.Cli.Tests` drives the server in process and as the real `rigbay.exe` process: both handshakes,
+`tools/list` against the op catalog and against the real `describe` of a Core service on a real pipe, reads, approved, denied (and remembered),
+pending then `wait`, `busy`, `disabled`, `failed`, `not_running`, malformed and oversized input, a 900 KB reply, concurrency and cancellation,
+protocol-only stdout. A live run against an elevated test instance (`--allow-multi`, scratch `--data`, `--pipe-suffix`, demo modules) with a
+JSON-RPC client of its own over `rigbay.exe --pipe-suffix <x> mcp`: `initialize`, `tools/list` (34 tools, one per op of `describe`), `status`,
+`page_get`, a `page_set` approved and one denied by pressing the dialog through UI Automation (the dialog named `rigbay.exe`, the row and
+`2 -> 5`), the identical denied request refused at once, `pending` then `wait` while the owner approved, the audit lines, `server/discover` and a
+stateless 2026-07-28 call, `app_quit` approved, then `not_running` with the `app_start` hint, and exit 0 when stdin closed. `package-app.ps1`
+on the branch: all checks, including `rigbay.exe --help` from the extracted folder without UAC; `rigbay.exe` came out byte-equal from two
+folders. `tools\test-installer.ps1` on that zip: 36 of 36 elevated (`-NoRunningInstance`) and 6 of 6 non-elevated, `-AddToPath` on a scratch
+key only.
+
+Not verified: a real MCP client (Claude Code or another) connected to `rigbay mcp`; nothing was registered in any agent's configuration.
+`-AddToPath` against a real user's `Environment` key, the `WM_SETTINGCHANGE` broadcast and a new terminal finding `rigbay` on the PATH (only the
+scratch key was used). `app_start` through MCP, and `modules_*` through MCP against the real registry. The installer test's two running-instance
+steps (skipped with `-NoRunningInstance` because the owner's Rigbay was running).

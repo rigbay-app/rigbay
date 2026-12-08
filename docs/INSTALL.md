@@ -56,6 +56,11 @@ plant a module.
 Nothing is created before the first install, registry check or a start that finds an install folder; a user who never installs a module has the same
 folders as before.
 
+One file in `%ProgramData%\Rigbay` is not the module installer's: `path-added.json` is written by the app's `install.ps1 -AddToPath`, which adds the
+program folder to the signed-in user's PATH so that `rigbay` works in any terminal. It records the key, the entry and whether the `Path` value was
+created, so `uninstall.ps1` removes that one entry and only when the installer added it. The folder is admin-only, so a normal program cannot plant a
+record that makes the uninstaller edit the PATH.
+
 ## 4. What happens when you press Install
 
 1. **Before any request:** the module is not installed, no change to it is waiting, the release fits this host API (`hostApi` of the registry entry, revision included), and
@@ -87,6 +92,12 @@ Failure states in the row (all in English and Vietnamese): offline; list unreach
 already installed; a change already waits for a restart; busy; address not allowed; download failed, too large, incomplete or the wrong size;
 **hash mismatch**; not a zip; unsafe zip; the module in the zip is not the one the list describes; it declares more than the list says; the folder could not
 be made admin-only; the change could not be completed. The reason is the localised sentence; the exact English detail is the row's tooltip and the log.
+
+**From a script or an AI agent.** `rigbay modules check|catalog|install|update|remove|rollback|undo` (and the MCP tools `modules_install` and so on,
+from `rigbay mcp`) run these same steps. They take a module id from the configured registry and nothing else: no zip path, file or URL. Each change opens a
+dialog in the Rigbay window that names the repository, the release, the SHA-256 and what the module declares, and runs only after the owner presses
+Approve, every time. While a module operation runs, another `modules` change answers `busy`. The change is applied at the next start, as from the page
+(`rigbay app restart` asks too). See `docs/AGENT.md`.
 
 ## 5. The zip
 

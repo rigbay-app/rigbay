@@ -10,8 +10,10 @@
   Steps (docs/RELEASING.md, section 11.3): -WhatIf changes nothing; install; the exe's version; admin-only modules folder; the task
   XML equals the one the app writes itself; upgrade over a running instance (the installer has to quit it) keeping modules and
   settings; uninstall -WhatIf; uninstall keeps modules and settings; reinstall; -RemoveData; a non-empty foreign folder is refused
-  by both scripts; both scripts started from a NON-elevated shell open an elevated one (-NoPause) - that last part is run by
-  the caller's normal shell when -Unelevated is passed.
+  by both scripts; rigbay.exe is installed next to the app and -AddToPath adds the program folder to a scratch Environment key
+  (-PathKey HKCU:\Software\Rigbay-test-<guid>\Environment, removed at the end) and uninstall removes only what install added;
+  both scripts started from a NON-elevated shell open an elevated one (-NoPause) and rigbay.exe then runs from that normal
+  shell without UAC - that last part is run by the caller's normal shell when -Unelevated is passed.
 #>
 [CmdletBinding()]
 param(
@@ -94,6 +96,9 @@ if (-not $Unelevated) {
     Check "install: the installed exe says ""Rigbay $zipVer"" (the version of the zip's exe)" ($ver -eq "Rigbay $zipVer") $ver
     $same = (Get-FileHash $exe).Hash -eq (Get-FileHash $exeSrc).Hash
     Check 'install: the installed exe is byte-equal to the one in the zip' $same
+    $cliSrc = Join-Path $ZipDir 'app\rigbay.exe'
+    $cliDst = Join-Path $b.Root 'rigbay.exe'
+    Check 'install: rigbay.exe is installed next to Rigbay.App.exe, byte-equal to the one in the zip' ((Test-Path $cliSrc) -and (Test-Path $cliDst) -and ((Get-FileHash $cliDst).Hash -eq (Get-FileHash $cliSrc).Hash))
     $uk = Get-ItemProperty (Join-Path $b.Key 'Rigbay') -ErrorAction SilentlyContinue
     Check 'install: the Installed apps entry has name, the version of the zip and an uninstall command' ($uk -and $uk.DisplayName -eq 'Rigbay' -and $uk.DisplayVersion -eq $zipVer -and $uk.UninstallString) ($uk | Out-String)
     # admin-only modules folder: only Administrators and SYSTEM may have an allow entry, none inherited
@@ -190,6 +195,49 @@ if (-not $Unelevated) {
     Check 'uninstall on that folder: nothing deleted (it is not a Rigbay install)' ((Test-Path (Join-Path $f.Root 'precious.txt'))) "code=$($r.Code)`n$($r.Out)"
     $r = Install $f @('-WhatIf')
     Check 'install -WhatIf on that folder: also refused, nothing changed' ($r.Code -ne 0 -and (Test-Path (Join-Path $f.Root 'precious.txt'))) "code=$($r.Code)"
+
+    # ------------------------------------------------------------------------------------------------ 8. -AddToPath
+    # Only a scratch Environment key, unique per run and removed in finally; HKCU:\Environment is never read or written here. No app is started.
+    Section '8. rigbay.exe on PATH with -AddToPath (scratch Environment key)'
+    $pathRoot = "HKCU:\Software\Rigbay-test-$([Guid]::NewGuid().ToString('N'))"
+    $envKey = "$pathRoot\Environment"
+    function PathOf { $i = Get-Item $envKey -ErrorAction SilentlyContinue; if ($i -and (@($i.GetValueNames()) -contains 'Path')) { [string]$i.GetValue('Path', '', 'DoNotExpandEnvironmentNames') } else { $null } }
+    function Times($value, $dir) { @(("$value" -split ';') | Where-Object { $_ -and $_.TrimEnd('\') -ieq $dir.TrimEnd('\') }).Count }
+    try {
+        $c = Case 'path'
+        $pathArgs = @('-AddToPath', '-PathKey', $envKey, '-NoTask')
+        $r = Install $c $pathArgs
+        $marker = Join-Path $c.Data 'path-added.json'
+        Check 'install -AddToPath: exit 0, rigbay.exe installed' ($r.Code -eq 0 -and (Test-Path (Join-Path $c.Root 'rigbay.exe'))) "code=$($r.Code)`n$($r.Out)"
+        $kind = if (Test-Path $envKey) { "$((Get-Item $envKey).GetValueKind('Path'))" } else { '' }
+        Check 'install -AddToPath: the program folder is on the PATH once (expandable string) and the change is recorded' ((Times (PathOf) $c.Root) -eq 1 -and $kind -eq 'ExpandString' -and (Test-Path $marker)) "path=$(PathOf) kind=$kind marker=$(Test-Path $marker)"
+        $r = Install $c $pathArgs
+        Check 'install -AddToPath again (upgrade): still once' ($r.Code -eq 0 -and (Times (PathOf) $c.Root) -eq 1) "path=$(PathOf)"
+        $r = Install $c @('-NoTask')
+        Check 'install without -AddToPath (upgrade): PATH entry and record kept' ($r.Code -eq 0 -and (Times (PathOf) $c.Root) -eq 1 -and (Test-Path $marker)) "path=$(PathOf)"
+        $r = Uninstall $c
+        Check 'uninstall: the entry is gone, and the Path value install created with it; the record is gone' ($r.Code -eq 0 -and $null -eq (PathOf) -and -not (Test-Path $marker)) "path=$(PathOf) marker=$(Test-Path $marker)`n$($r.Out)"
+
+        $d = Case 'path2'
+        $before = "C:\Some\Tool;$($d.Root);%SystemRoot%\Example"
+        New-Item -Path $envKey -Force | Out-Null
+        New-ItemProperty -Path $envKey -Name 'Path' -Value $before -PropertyType ExpandString -Force | Out-Null
+        $r = Install $d $pathArgs
+        Check 'install -AddToPath when the folder is already on PATH: nothing added, nothing recorded' ($r.Code -eq 0 -and (PathOf) -eq $before -and -not (Test-Path (Join-Path $d.Data 'path-added.json')) -and $r.Out -match 'already on the PATH') "path=$(PathOf)`n$($r.Out)"
+        $r = Uninstall $d
+        Check 'uninstall then: the PATH entry it did not add stays' ($r.Code -eq 0 -and (PathOf) -eq $before) "path=$(PathOf)"
+
+        $e = Case 'path3'
+        New-ItemProperty -Path $envKey -Name 'Path' -Value 'C:\A;C:\B' -PropertyType ExpandString -Force | Out-Null
+        $r = Install $e @('-AddToPath', '-PathKey', $envKey, '-NoTask', '-WhatIf')
+        Check 'install -AddToPath -WhatIf: PATH unchanged' ($r.Code -eq 0 -and (PathOf) -eq 'C:\A;C:\B') "path=$(PathOf)"
+        $r = Install $e $pathArgs
+        Check 'install -AddToPath appends to the PATH that is there' ($r.Code -eq 0 -and (PathOf) -eq "C:\A;C:\B;$($e.Root)") "path=$(PathOf)"
+        $r = Uninstall $e
+        Check 'uninstall gives back exactly the PATH that was there' ($r.Code -eq 0 -and (PathOf) -eq 'C:\A;C:\B') "path=$(PathOf)"
+    }
+    finally { Remove-Item $pathRoot -Recurse -Force -ErrorAction SilentlyContinue }
+    Check 'the scratch Environment key is removed again' (-not (Test-Path $pathRoot))
 }
 else {
     # ------------------------------------------------------------------------------------------------ 7. from a NON-elevated shell
@@ -205,11 +253,18 @@ else {
     $r = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ZipDir 'install.ps1') -Root $root -DataRoot $data -ShortcutDir $menu -UninstallKeyRoot $key -TaskName $task -NoPause *>&1 | Out-String)
     $code = $LASTEXITCODE
     Check 'non-elevated install: opened an elevated window and installed' ($code -eq 0 -and (Test-Path (Join-Path $root 'Rigbay.App.exe')) -and (Test-Path (Join-Path $key 'Rigbay'))) "code=$code`n$r"
+    $cliOut = (& (Join-Path $root 'rigbay.exe') --help 2>&1 | Out-String)
+    Check 'rigbay.exe runs from the installed folder in this NON-elevated shell (asInvoker: no UAC)' ($LASTEXITCODE -eq 0 -and $cliOut -match 'rigbay - read Rigbay') "code=$LASTEXITCODE`n$cliOut"
     $r = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ZipDir 'uninstall.ps1') -Root $root -DataRoot $data -UserDataDir $user -ShortcutDir $menu -UninstallKeyRoot $key -TaskName $task -NoPause *>&1 | Out-String)
     $code = $LASTEXITCODE
     Check 'non-elevated uninstall: opened an elevated window and removed it (the data folder is admin-only, so this shell cannot look inside)' ($code -eq 0 -and -not (Test-Path $root) -and -not (Test-Path (Join-Path $key 'Rigbay'))) "code=$code`n$r"
     Check 'the real state is unchanged' ((RealState) -eq $realBefore) "before=$realBefore after=$(RealState)"
 }
+
+# the uninstall script removes the Rigbay entry but not the test's own HKCU:\Software\<tag>-<case> root: remove this run's roots
+# (the tag is new for every run, so this never reaches another run's keys or anything else under HKCU:\Software)
+Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "$tag-*" } | ForEach-Object { Remove-Item -LiteralPath $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue }
+Check "this run's scratch keys HKCU:\Software\$tag-* are removed" (-not (Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "$tag-*" }))
 
 Section 'Result'
 Write-Host "installer test: $passed passed, $failed failed"

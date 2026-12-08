@@ -8,6 +8,9 @@ namespace Rigbay.Cli;
 /// <summary>A command line turned into one request, or a local answer (help, a usage error).</summary>
 internal sealed record Parsed(OpInfo? Op, JsonObject Args, bool Json, bool Help, int? Wait, string? Suffix, string? Error, IReadOnlyList<string> HelpWords);
 
+/// <summary><c>rigbay mcp</c> or <c>rigbay skill</c> with their options (they run in rigbay.exe, not in Rigbay).</summary>
+internal sealed record LocalCommand(string Name, string? Suffix, int? Wait, string? Out, bool Help, string? Error);
+
 /// <summary>
 /// <c>rigbay [--json] [--wait s] [--pipe-suffix x] [--args-file f | --args -] &lt;words&gt; [values] [--name value]</c> (AG-DESIGN section 9). The words
 /// pick an op of <see cref="AgentCatalog"/>; bare values fill its positional arguments in order; <c>--name value</c> fills any argument;
@@ -20,6 +23,7 @@ internal static class CliRun
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TextReader input, Func<string, string?> env, CancellationToken cancellationToken = default)
     {
+        if (FindLocal(args, env) is { } local) return RunLocal(local, output, error);
         var p = Parse(args, input, env);
         if (p.Error is not null)
         {
@@ -41,6 +45,97 @@ internal static class CliRun
         var reply = await PipeClient.ExchangeAsync(pipe, request.ToJsonString(), TimeSpan.FromSeconds(seconds), cancellationToken)
             ?? LocalError(AgentErrors.NotRunning, $"Rigbay is not running (nobody answers on the pipe {pipe}). rigbay app start starts it.");
         return Output.Write(p.Op, reply, p.Json, output, error);
+    }
+
+    /// <summary>
+    /// The commands that are not ops of the protocol and run in rigbay.exe itself: <c>rigbay mcp</c> (the MCP server on stdio) and
+    /// <c>rigbay skill</c> (prints the agent skill file). Null when the first word names neither (also for <c>rigbay help</c> alone).
+    /// </summary>
+    public static LocalCommand? FindLocal(string[] args, Func<string, string?> env)
+    {
+        var words = new List<string>();
+        var options = new List<(string Name, string? Value)>();
+        bool help = false;
+        string? problem = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (a == "--") { words.AddRange(args.Skip(i + 1)); break; }
+            if (a is "-h" or "/?") { help = true; continue; }
+            if (!a.StartsWith("--", StringComparison.Ordinal) || a.Length == 2) { words.Add(a); continue; }
+            var name = a[2..];
+            string? value = null;
+            if (name.IndexOf('=') is var eq and > 0) { value = name[(eq + 1)..]; name = name[..eq]; }
+            else if (name is not ("json" or "help"))
+            {
+                if (i + 1 < args.Length) value = args[++i];
+                else problem ??= $"--{name} needs a value.";
+            }
+            if (name == "help") help = true; else options.Add((name, value));
+        }
+        if (words.Count > 0 && words[0] == "help") { help = true; words.RemoveAt(0); }
+        if (words.Count == 0 || words[0] is not ("mcp" or "skill")) return null;
+        var command = words[0];
+        LocalCommand Fail(string message) => new(command, null, null, null, help, message);
+        if (problem is not null) return Fail(problem);
+        if (words.Count > 1) return Fail($"'rigbay {command}' takes no values ({string.Join(' ', words.Skip(1))}). rigbay {command} --help shows its options.");
+
+        string? suffix = env(AgentWire.SuffixVariable), output = null;
+        int? wait = null;
+        foreach (var (name, value) in options)
+        {
+            switch (name)
+            {
+                case "json": break;
+                case "pipe-suffix": suffix = value; break;
+                case "wait" when command == "mcp":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) || s < 0 || s > AgentWire.MaxWaitSeconds)
+                        return Fail($"--wait takes seconds from 0 to {AgentWire.MaxWaitSeconds}.");
+                    wait = (int)Math.Ceiling(s);
+                    break;
+                case "out" when command == "skill": output = value; break;
+                default: return Fail($"'rigbay {command}' has no option --{name}. rigbay {command} --help shows its options.");
+            }
+        }
+        if (suffix is { Length: 0 }) suffix = null;
+        if (suffix is not null && !AgentWire.IsValidSuffix(suffix)) return Fail("--pipe-suffix (or RIGBAY_PIPE_SUFFIX): 1 to 32 letters, digits, _ or -.");
+        return new LocalCommand(command, suffix, wait, output, help, null);
+    }
+
+    /// <summary>A local command that does not serve MCP: its help, a usage error, or <c>rigbay skill</c>.</summary>
+    static int RunLocal(LocalCommand c, TextWriter output, TextWriter error)
+    {
+        if (c.Error is not null)
+        {
+            error.WriteLine($"error {AgentErrors.BadArgs}: {c.Error}");
+            return AgentErrors.ExitUsage;
+        }
+        if (c.Help)
+        {
+            output.Write(c.Name == "mcp" ? Help.Mcp() : Help.Skill());
+            return AgentErrors.ExitOk;
+        }
+        if (c.Name == "mcp")
+        {
+            // reached only when RunAsync is called directly (tests): Program serves MCP on the real stdin and stdout
+            error.WriteLine("error internal: rigbay mcp serves stdin and stdout of the process; start it as a program.");
+            return AgentErrors.ExitFailed;
+        }
+        var text = Skill.Generate();
+        if (c.Out is null) { output.Write(text); return AgentErrors.ExitOk; }
+        try
+        {
+            var path = Path.GetFullPath(c.Out);
+            if (Path.GetDirectoryName(path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
+            File.WriteAllText(path, text, new System.Text.UTF8Encoding(false));
+            output.WriteLine($"wrote {path}");
+            return AgentErrors.ExitOk;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            error.WriteLine($"error {AgentErrors.Failed}: could not write {c.Out}: {ex.Message}");
+            return AgentErrors.ExitFailed;
+        }
     }
 
     /// <summary>An error reply built here, in the same shape as Rigbay's (for <c>not_running</c> and usage errors).</summary>

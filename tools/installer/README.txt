@@ -17,7 +17,16 @@ WHAT IT CHANGES
   - creates C:\ProgramData\Rigbay\modules (Administrators and SYSTEM only)
   - Start menu shortcut, a scheduled task "Rigbay" (start in the tray at logon; skip with -NoTask),
     and an entry in Settings > Apps > Installed apps
+  - only with -AddToPath: the program folder on YOUR user PATH (not the machine PATH), so "rigbay" works
+    in a new terminal; uninstall.ps1 removes it again
   Nothing else is touched.
+
+FOR SCRIPTS AND AI AGENTS
+  rigbay.exe (next to Rigbay.App.exe) reads Rigbay and asks it for changes: rigbay help.
+  rigbay mcp is an MCP server for agents such as Claude Code:
+    claude mcp add rigbay -- "C:\Program Files\Rigbay\rigbay.exe" mcp
+  Every change it asks for waits until you press Approve in the Rigbay window, every time.
+  You can switch it off in Rigbay > Settings > Allow agents.
 
 UNSIGNED
   The files are not code-signed, so Windows SmartScreen may warn the first time. The SHA-256 of

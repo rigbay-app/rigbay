@@ -7,9 +7,12 @@
      tree (untracked files, local edits, bin/obj) can get in;
   2. dotnet publish src/Rigbay.App -c Release -r win-x64 --self-contained false  (framework-dependent: needs .NET 10 and the
      Windows App Runtime 1.8; a self-contained build of 1.8 crashes at start, see docs/spike/SPIKE.md, so there is no such option);
-  3. lays out the zip: app\ (no .pdb, no .xml docs), install.ps1, uninstall.ps1, LICENSE, README.txt, modules\ (empty);
+     and dotnet publish src/Rigbay.Cli as one file (rigbay.exe, framework-dependent too; the command line and MCP server for agents);
+  3. lays out the zip: app\ (no .pdb, no .xml docs; rigbay.exe next to Rigbay.App.exe), install.ps1, uninstall.ps1, LICENSE,
+     README.txt, modules\ (empty);
   4. writes the zip deterministically (sorted names, fixed time = the commit time, fixed compression), prints size and SHA-256;
-  5. checks the result: the exe has the manifest requireAdministrator, an icon and the version; no pdb, no absolute build path,
+  5. checks the result: the exe has the manifest requireAdministrator, an icon and the version; rigbay.exe has the manifest asInvoker
+     and the version, and runs (help, and one MCP ping) from the unpacked folder without asking for administrator; no pdb, no absolute build path,
      no personal strings, no vendor files.
 
   Nothing is installed and nothing is sent anywhere.
@@ -87,6 +90,18 @@ try {
     Run 'dotnet' @('publish', (Join-Path $src 'src\Rigbay.App\Rigbay.App.csproj'), '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false',
         '-p:WindowsAppSDKSelfContained=false', '-p:ContinuousIntegrationBuild=true', '-p:DebugType=none', '-p:DebugSymbols=false', '-o', $pub, '-v', 'q', '--nologo')
 
+    Step 'dotnet publish rigbay.exe (one file, framework-dependent, win-x64)'
+    # The same settings as tools\build.ps1 uses for tools\out\app, so the self-test folder and the zip hold the same kind of rigbay.exe.
+    # It goes to its own folder first: nothing of it may replace a file of the app.
+    $cliPub = Join-Path $work 'publish-cli'
+    Run 'dotnet' @('publish', (Join-Path $src 'src\Rigbay.Cli\Rigbay.Cli.csproj'), '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false',
+        '-p:PublishSingleFile=true', '-p:ContinuousIntegrationBuild=true', '-p:DebugType=none', '-p:DebugSymbols=false', '-o', $cliPub, '-v', 'q', '--nologo')
+    $cliFiles = @(Get-ChildItem $cliPub -Recurse -File)
+    if ($cliFiles.Count -ne 1 -or $cliFiles[0].Name -ne 'rigbay.exe') { Fail "the rigbay.exe publish should give exactly rigbay.exe, it gave: $(($cliFiles | ForEach-Object Name) -join ', ')" }
+    if (Test-Path (Join-Path $pub 'rigbay.exe')) { Fail 'the app publish already has a rigbay.exe' }
+    Copy-Item $cliFiles[0].FullName (Join-Path $pub 'rigbay.exe')
+    Say ("rigbay.exe: {0:N0} bytes" -f $cliFiles[0].Length)
+
     # ------------------------------------------------------------------------------------------------------------ layout
     Step 'Layout'
     $stage = Join-Path $work 'stage'
@@ -102,7 +117,7 @@ try {
     Copy-Item (Join-Path $src 'LICENSE') (Join-Path $stage 'LICENSE')
     (Get-Content (Join-Path $src 'tools\installer\README.txt') -Raw).Replace('@VERSION@', $version) | Set-Content (Join-Path $stage 'README.txt') -Encoding ASCII
     # a runtime check that the exe really is the one the layout needs
-    foreach ($need in 'app\Rigbay.App.exe', 'app\Rigbay.App.dll', 'app\lang\en.lang', 'app\lang\vi.lang', 'app\Assets\rigbay.ico') {
+    foreach ($need in 'app\Rigbay.App.exe', 'app\Rigbay.App.dll', 'app\rigbay.exe', 'app\lang\en.lang', 'app\lang\vi.lang', 'app\Assets\rigbay.ico') {
         if (-not (Test-Path (Join-Path $stage $need))) { Fail "missing from the package: $need" }
     }
 
@@ -215,6 +230,38 @@ public static class PeRes
     if ($vi.ProductVersion -ne $version) { $problems += "ProductVersion is '$($vi.ProductVersion)', expected '$version'" }
     if (-not $vi.FileVersion -or -not $vi.FileVersion.StartsWith($version)) { $problems += "FileVersion is '$($vi.FileVersion)', expected it to start with '$version'" }
     if ($vi.ProductName -ne 'Rigbay') { $problems += "ProductName is '$($vi.ProductName)'" }
+
+    # rigbay.exe: no rights of its own (asInvoker), the same version, and it runs from the unpacked folder without asking for administrator.
+    # Started with CreateProcess (not the shell): an exe that needs elevation then fails with error 740 instead of showing a prompt.
+    $cli = Join-Path $check 'app\rigbay.exe'
+    $cliManifest = [PeRes]::Manifest($cli)
+    if (-not $cliManifest) { $problems += 'rigbay.exe has no embedded manifest' }
+    elseif ($cliManifest -notmatch 'requestedExecutionLevel\s+level="asInvoker"') { $problems += 'the rigbay.exe manifest does not say asInvoker' }
+    else { Say 'rigbay.exe manifest: requestedExecutionLevel = asInvoker' }
+    $cvi = (Get-Item $cli).VersionInfo
+    if ($cvi.ProductVersion -ne $version) { $problems += "rigbay.exe ProductVersion is '$($cvi.ProductVersion)', expected '$version'" }
+    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    try {
+        $psi = New-Object Diagnostics.ProcessStartInfo $cli, '--help'
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+        $psi.WorkingDirectory = Join-Path $check 'app'
+        $p = [Diagnostics.Process]::Start($psi)
+        $helpText = $p.StandardOutput.ReadToEnd(); $null = $p.StandardError.ReadToEnd()
+        if (-not $p.WaitForExit(30000)) { $p.Kill(); $problems += 'rigbay.exe --help did not end within 30 s' }
+        elseif ($p.ExitCode -ne 0 -or $helpText -notmatch 'rigbay - read Rigbay' -or $helpText -notmatch 'mcp \[--wait') { $problems += "rigbay.exe --help: exit $($p.ExitCode), output: $($helpText.Substring(0, [Math]::Min(200, $helpText.Length)))" }
+        else { Say ("rigbay.exe --help runs from the unpacked folder, exit 0 ({0})" -f $(if ($elevated) { 'this shell is elevated: the asInvoker manifest is the proof of no UAC' } else { 'from a normal shell, so without UAC' })) }
+
+        # one MCP message through the real stdin and stdout (a test pipe suffix: nothing reaches a running Rigbay; ping does not use the pipe)
+        $psi = New-Object Diagnostics.ProcessStartInfo $cli, '--pipe-suffix pkgcheck mcp'
+        $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+        $p = [Diagnostics.Process]::Start($psi)
+        $p.StandardInput.Write("{""jsonrpc"":""2.0"",""id"":1,""method"":""ping""}`n"); $p.StandardInput.Close()
+        $mcpOut = $p.StandardOutput.ReadToEnd(); $null = $p.StandardError.ReadToEnd()
+        if (-not $p.WaitForExit(30000)) { $p.Kill(); $problems += 'rigbay.exe mcp did not end after stdin closed' }
+        elseif ($p.ExitCode -ne 0 -or $mcpOut.Trim() -ne '{"jsonrpc":"2.0","id":1,"result":{}}') { $problems += "rigbay.exe mcp ping: exit $($p.ExitCode), stdout: $mcpOut" }
+        else { Say 'rigbay.exe mcp answers a ping on stdout and ends when stdin closes' }
+    }
+    catch { $problems += "rigbay.exe could not be started from the unpacked folder: $($_.Exception.Message)" }
 
     # absolute paths and personal strings, in every file (ASCII and UTF-16 spellings)
     $needles = New-Object System.Collections.Generic.List[string]

@@ -3,7 +3,9 @@
   Removes Rigbay (the app) from this PC.
 
 .DESCRIPTION
-  Stops Rigbay, removes the scheduled task "Rigbay", the Start menu shortcut, the "Installed apps" entry and the program folder.
+  Stops Rigbay, removes the scheduled task "Rigbay", the Start menu shortcut, the "Installed apps" entry and the program folder
+  (with rigbay.exe in it). When install.ps1 -AddToPath put the program folder on the user's PATH, that entry is removed again;
+  a PATH entry install.ps1 did not add is never touched.
   Your modules (%ProgramData%\Rigbay\modules) and your settings and logs (%LOCALAPPDATA%\Rigbay) are KEPT, so installing
   again brings everything back. Use -RemoveData to delete those too.
   Run in an elevated Windows PowerShell (it offers to open one).
@@ -24,6 +26,9 @@
   When this script had to open an elevated window, close it at the end without waiting for Enter (for scripts).
 .PARAMETER UninstallKeyRoot
   Registry key that holds the "Installed apps" entry. Default: the machine-wide Uninstall key. Used by tests.
+.PARAMETER PathKey
+  TEST ONLY. Registry key whose "Path" value holds the entry install.ps1 -AddToPath added. Default: the key install.ps1 recorded in
+  <DataRoot>\path-added.json, which is the real Environment key of the user it added the folder for.
 
 .EXAMPLE
   .\uninstall.ps1 -WhatIf
@@ -39,6 +44,7 @@ param(
     [string]$ShortcutDir = (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
     [string]$TaskName = 'Rigbay',
     [string]$UninstallKeyRoot = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+    [string]$PathKey,
     [switch]$NoPause,
     [switch]$Relaunched
 )
@@ -138,6 +144,48 @@ $lnk = Join-Path $ShortcutDir 'Rigbay.lnk'
 if (Test-Path $lnk) { if ($PSCmdlet.ShouldProcess($lnk, 'Delete')) { Remove-Item $lnk -Force; Say "Removed $lnk" } } else { Say 'No Start menu shortcut.' }
 $key = Join-Path $UninstallKeyRoot 'Rigbay'
 if (Test-Path $key) { if ($PSCmdlet.ShouldProcess($key, 'Delete the "Installed apps" entry')) { Remove-Item $key -Recurse -Force; Say 'Removed the Installed apps entry.' } } else { Say 'No Installed apps entry.' }
+
+# ------------------------------------------------------------------------------------------------------- rigbay.exe on PATH
+# Only what install.ps1 -AddToPath recorded in <DataRoot>\path-added.json, for this program folder, and only that one entry: the user's
+# own entries (also another one that points at the same folder) stay as they are.
+Step 'rigbay.exe on PATH'
+$pathMarker = Join-Path $DataRoot 'path-added.json'
+$record = $null
+if (Test-Path $pathMarker) {
+    try { $record = Get-Content $pathMarker -Raw | ConvertFrom-Json } catch { Say "$pathMarker cannot be read; PATH left as it is." }
+}
+if (-not $record) { Say 'install.ps1 did not add a folder to PATH: nothing to undo.' }
+elseif ("$($record.entry)".TrimEnd('\') -ine $Root) { Say "The PATH entry install.ps1 added is for another folder ($($record.entry)); left as it is." }
+else {
+    $key = if ($PathKey) { $PathKey } else { "$($record.key)" }
+    if ($PSCmdlet.ShouldProcess("the PATH in $key", "Remove $($record.entry)")) {
+        $item = if (Test-Path $key) { Get-Item $key } else { $null }
+        if ($item -and (@($item.GetValueNames()) -contains 'Path')) {
+            $value = [string]$item.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $kind = $item.GetValueKind('Path')
+            $parts = New-Object System.Collections.Generic.List[string]
+            $removed = $false
+            foreach ($p in ($value -split ';')) {
+                if (-not $removed -and $p.Trim().TrimEnd('\') -ieq "$($record.entry)".TrimEnd('\')) { $removed = $true; continue }
+                $parts.Add($p)
+            }
+            $left = ($parts -join ';').Trim(';')
+            if (-not $removed) { Say "$($record.entry) is no longer on that PATH; nothing to remove." }
+            elseif (-not $left -and $record.created) { Remove-ItemProperty -Path $key -Name 'Path'; Say "Removed $($record.entry) from PATH (the PATH value was created by install.ps1, so it is gone too)." }
+            else { New-ItemProperty -Path $key -Name 'Path' -Value $left -PropertyType $kind -Force | Out-Null; Say "Removed $($record.entry) from PATH." }
+            if ($removed -and $record.real -and -not $PathKey) {
+                try {
+                    Add-Type -Namespace RigbayUninstall -Name Native -MemberDefinition '[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);'
+                    $out = [UIntPtr]::Zero
+                    [void][RigbayUninstall.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$out)
+                }
+                catch { Say "  (could not tell running programs: $($_.Exception.Message))" }
+            }
+        }
+        else { Say "No PATH value in $key; nothing to remove." }
+        Remove-Item $pathMarker -Force
+    }
+}
 
 # --------------------------------------------------------------------------------------------------------------- program folder
 Step 'Program folder'

@@ -13,7 +13,10 @@ sealed class FakeRigbay : IDisposable
 {
     readonly CancellationTokenSource _cts = new();
 
-    public FakeRigbay(Func<JsonObject, string> answer)
+    public FakeRigbay(Func<JsonObject, string> answer) : this(r => Task.FromResult(answer(r))) { }
+
+    /// <summary>Each connection is served on its own task (one request line, one answer), so a slow answer does not hold up the next client.</summary>
+    public FakeRigbay(Func<JsonObject, Task<string>> answer)
     {
         Suffix = "clitest" + Guid.NewGuid().ToString("N")[..10];
         Pipe = AgentWire.PipeName(WindowsIdentity.GetCurrent().User!.Value, Suffix);
@@ -22,22 +25,27 @@ sealed class FakeRigbay : IDisposable
             while (!_cts.IsCancellationRequested)
             {
                 var server = new NamedPipeServerStream(Pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-                try
+                try { await server.WaitForConnectionAsync(_cts.Token); }
+                catch (Exception) { server.Dispose(); continue; }
+                _ = Task.Run(async () =>
                 {
-                    await server.WaitForConnectionAsync(_cts.Token);
-                    using var reader = new StreamReader(server, new UTF8Encoding(false), false, 4096, leaveOpen: true);
-                    var line = await reader.ReadLineAsync();
-                    if (line is null) continue;
-                    var request = JsonNode.Parse(line)!.AsObject();
-                    lock (Requests) Requests.Add(request);
-                    var bytes = new UTF8Encoding(false).GetBytes(answer(request) + "\n");
-                    await server.WriteAsync(bytes);
-                    await server.FlushAsync();
-                    server.WaitForPipeDrain();
-                }
-                catch (OperationCanceledException) { }
-                catch (IOException) { }
-                finally { server.Dispose(); }
+                    try
+                    {
+                        using var reader = new StreamReader(server, new UTF8Encoding(false), false, 4096, leaveOpen: true);
+                        var line = await reader.ReadLineAsync();
+                        if (line is null) return;
+                        var request = JsonNode.Parse(line)!.AsObject();
+                        lock (Requests) Requests.Add(request);
+                        var bytes = new UTF8Encoding(false).GetBytes(await answer(request) + "\n");
+                        await server.WriteAsync(bytes);
+                        await server.FlushAsync();
+                        server.WaitForPipeDrain();
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (IOException) { }
+                    catch (ObjectDisposedException) { }
+                    finally { server.Dispose(); }
+                });
             }
         });
     }
@@ -46,6 +54,7 @@ sealed class FakeRigbay : IDisposable
     public string Pipe { get; }
     public List<JsonObject> Requests { get; } = new();
     public JsonObject Last { get { lock (Requests) return Requests[^1]; } }
+    public JsonObject[] All { get { lock (Requests) return Requests.ToArray(); } }
 
     public static string Ok(JsonNode? data) => new JsonObject { ["v"] = 2, ["ok"] = true, ["data"] = data }.ToJsonString();
     public static string Error(string code, string message, JsonNode? data = null) =>
