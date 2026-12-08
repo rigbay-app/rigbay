@@ -261,6 +261,11 @@ else {
     Check 'the real state is unchanged' ((RealState) -eq $realBefore) "before=$realBefore after=$(RealState)"
 }
 
+# the uninstall script removes the Rigbay entry but not the test's own HKCU:\Software\<tag>-<case> root: remove this run's roots
+# (the tag is new for every run, so this never reaches another run's keys or anything else under HKCU:\Software)
+Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "$tag-*" } | ForEach-Object { Remove-Item -LiteralPath $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue }
+Check "this run's scratch keys HKCU:\Software\$tag-* are removed" (-not (Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "$tag-*" }))
+
 Section 'Result'
 Write-Host "installer test: $passed passed, $failed failed"
 Write-Host "real state after: $(RealState)"
