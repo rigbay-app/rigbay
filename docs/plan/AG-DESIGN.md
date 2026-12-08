@@ -10,7 +10,7 @@ Status: approved by the coordinator on 2026-12-08 with changes A to E (folded in
 | Wire file | `src/Rigbay.Core/Agent/AgentWire.cs` | Protocol version, pipe name rule, error codes and their exit codes, limits. No dependencies; **linked** (not referenced) into `Rigbay.Cli`, so there is one source of truth and `rigbay.exe` needs no `Rigbay.Core.dll`. |
 | Op catalog | `src/Rigbay.Core/Agent/AgentCatalog.cs` | Every op: name, CLI words, read/write/free, arguments (name, type, required, enum, help), output shape, one-line summary. Pure data, also linked into the CLI (offline `--help`). `describe` returns it plus live module data. |
 | Agent service | `src/Rigbay.Core/Agent/*` | Parses a request, checks the kill switch, dispatches, asks the owner, keeps pending requests and results, writes the audit line, answers matching module questions inside an approved request. Core ops: modules (read), page, verbs, metrics, logs, plans. No WinUI. |
-| Pipe server | `src/Rigbay.Core/Agent/PipeServer.cs` | Creates the pipe itself (section 7), reads lines, sends arrays to the old handler and objects to the service, identifies the caller, enforces the limits. In Core so tests run a real pipe. |
+| Pipe server | `src/Rigbay.Core/Agent/AgentPipeServer.cs` (P/Invoke in `PipeNative.cs`) | Creates the pipe itself (section 7), reads lines, sends arrays to the old handler and objects to the service, identifies the caller, enforces the limits. In Core so tests run a real pipe. |
 | App side | `src/Rigbay.App/Agent/*`, `InstanceServer.cs`, `Ui/Approval.cs`, `Ui/SettingsPage.cs` | Ops that live in the app (modules install/update/remove/enable/disable, settings, app show/restart/quit), the dialog variant, the kill switch row, `--pipe-suffix`, UI-thread dispatch. |
 | CLI | `src/Rigbay.Cli` -> `rigbay.exe` | Console, `asInvoker`, net10.0, no WinUI, no Core reference. Words -> one request -> print. |
 
@@ -212,8 +212,8 @@ document, also for errors and `not_running`, which the client builds). Without i
 message`). Exit codes as in section 2 (0 ok). `rigbay help` / `--help` / `<words> --help` is generated from the catalog (works offline);
 `rigbay describe --json` is the full machine description from the running app.
 
-`rigbay app start`: when `hello` answers, nothing to do. Without a suffix: run the task `Rigbay` ("Start with Windows") when it exists (Task Scheduler
-COM, the app then starts elevated without a prompt), else start `Rigbay.App.exe` from rigbay.exe's own folder with ShellExecute (UAC as usual);
+`rigbay app start`: when `hello` answers, nothing to do. Without a suffix: run the task `Rigbay` ("Start with Windows") when it exists (`schtasks.exe
+/Run /TN Rigbay`, the app then starts elevated without a prompt), else start `Rigbay.App.exe` from rigbay.exe's own folder with ShellExecute (UAC as usual);
 then wait up to 30 s for `hello`. With a suffix the task is never used: `Rigbay.App.exe --allow-multi --pipe-suffix <x> <--app-args>`.
 
 ## 10. Tests (Core and CLI) and the live check
@@ -225,9 +225,21 @@ throwing getter/setter faults the module, limits (64 KiB, 5th connection, idle),
 entry and the reverse, row ids stable over two reads and a refresh, kill switch, secrets (a test module with a password in a `CustomRow` field and a
 credential file in its folder: no reply of any op contains either), the remote-client test (section 7), audit line content and the 200-char cut.
 CLI (`tests/Rigbay.Cli.Tests`): word parsing, `--args-file`/stdin, exit code per error code, `--json` output against a fake pipe server on a suffix.
+(B) old path: injected integrity probe (medium refused for `cmd` and `quit` with the log line and no arguments in it, `show` accepted, high
+passes) and the real probe with the test process's own medium token (`cmd` refused for real). (C) the agent test module's `leak` verb asks
+from a task 400 ms after its action returned: the question goes to the normal prompt, not the scope.
 Self-test: v2 checks run only when the instance has its own `--pipe-suffix` (skipped under `--allow-multi` without one). Live: my own elevated
 instance (`--allow-multi --data <scratch> --pipe-suffix ag1`) with the demo modules, driven by `rigbay.exe --pipe-suffix ag1 --json`; the dialog answered
 through elevated UIA of my instance only (approve, deny, let one go `pending` then `wait`); a picture of the dialog rendered from my window, then `art put`.
+
+**Result (2026-12-08).** Core 933 tests (31 agent), CLI 8, self-test 218 pass with a suffix (12 agent checks; the one failure, the
+demo-fan folder text box width, fails the same way without the agent pipe and is not from AG1). (E) `describe` with every module's rows took 8
+to 12 ms in the app on the demo set (11 modules, 21 KB), so rows stay in `describe`. Live (instance `--allow-multi --pipe-suffix ag1live`,
+modules-test set): every read op; approve, deny, the remembered no, `pending` then `wait`, all pressed through elevated UIA of my window;
+Allow agents off and on in the Settings page; `settings set release_memory_delay_seconds 120`; `app quit`; `app start --app-args`; from a
+normal (medium) PowerShell `["cmd","demo-fan","status"]` and `["quit"]` got exit 2 and a log line each, `["show"]` exit 0; elevated
+`Rigbay.App.exe --pipe-suffix ag1live demo-fan status` forwarded with exit 0. Not run: the notification with the window behind, `app restart`,
+module install/update/remove through this layer, a real module write.
 
 ## 11. Files
 

@@ -53,7 +53,7 @@ public static class AgentCatalog
     static OpArg Pos(string name, string type, string help, bool required = true) => new(name, type, required, help) { Positional = true };
     static OpArg Opt(string name, string type, string help) => new(name, type, false, help);
     static OpArg Module(bool required = true) => Pos("module", "string", "Module id (see modules.list).", required);
-    static OpArg Row() => Pos("row", "string", "Row id from page.get (for example group.fans/row.mode).");
+    static OpArg Row() => Pos("row", "string", "Row id from page.get: group key / row key, for example group.performance/row.light.header, or primary.");
     static OpInfo Op(string name, OpKind kind, string summary, string returns, params OpArg[] args) => new(name, kind, summary, returns, args);
 
     /// <summary>Every op, in the order <c>describe</c> and the help list them.</summary>

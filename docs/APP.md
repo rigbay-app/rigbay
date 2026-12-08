@@ -91,7 +91,8 @@ token; "yes" means it acts on something only an elevated process may change.
 | `--slow-download` | `<ms>` | Test only, with `--registry`: waits before each 16 KB read, so progress and cancel can be seen. | no |
 | `--first-run` | | Test only: behave as the first start without modules (opens the Modules page). | no |
 | `--wait-pid` | `<pid>` | Set by "Restart now": the new process waits for that process to end first. | no |
-| `--allow-multi` | | Test only: skip the single-instance check. | no |
+| `--allow-multi` | | Test only: skip the single-instance check. Without `--pipe-suffix` the instance has no pipe. | no |
+| `--pipe-suffix` | `<name>` | Test only: listen on `Rigbay.App.<SID>.<name>` (1 to 32 letters, digits, `_` or `-`) instead of the default pipe, so `rigbay.exe --pipe-suffix <name>` and the self-test's pipe checks reach this instance and never the owner's. Kept by "Restart now". | no |
 | `--theme` | `dark\|light\|system` | Test and screenshots: force the theme. | no |
 | `--lang` | `<code>` | Test and screenshots: start in this language. | no |
 | `--page` | `<id>` | Test and screenshots: open this page first. | no |
@@ -204,6 +205,16 @@ exact values the verb says it will use, how it is undone), the caption says ever
 ("Approve 2 step(s)") and keyboard focus starts on Cancel. A run's notification is a tray balloon raised by the host (`core.plan.*` texts). The list with a Revoke button for the
 approvals (`RigbayHost.Plans.AllApprovals()`) is not in the Settings page yet (that page is being changed elsewhere): until then the owner revokes with `rigbay plans revoke <module>/<plan>`,
 on the module's own page, or by disabling the module. The approvals live in `%ProgramData%\Rigbay\plans\<user SID>` (admin-only); the self-test uses `<data folder>\plans` and removes it with `tools\remove-elevated.ps1`.
+
+## Agents (AG1)
+
+Other programs read Rigbay and ask for changes through protocol v2 on the instance pipe; `rigbay.exe` (`src/Rigbay.Cli`) is the console client.
+Reads are free; every change opens the agent dialog (`Agent\AgentPrompt.cs`: who asks, each change with its exact values and effect, focus on Deny)
+and runs only after Approve, every time. The service and the pipe server are in Core (`src/Rigbay.Core/Agent`); the app adds the dialog, the app ops
+(`Agent\AppOps.cs`: modules by registry id, settings, show/restart/quit), the **Allow agents** switch in Settings > General (`AppSettings.AllowAgents`,
+on by default; off answers `disabled` to everything but `hello`), and `--pipe-suffix`. The old array requests on the same pipe still work, but
+`["cmd", ...]` and `["quit"]` only from an elevated caller; `["show"]` from any process of the user. Reference: `docs/AGENT.md`; design:
+`docs/plan/AG-DESIGN.md`.
 
 ## Notifications (N1)
 
