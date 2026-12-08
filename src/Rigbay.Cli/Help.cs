@@ -1,4 +1,5 @@
 using System.Text;
+using Rigbay.Cli.Mcp;
 using Rigbay.Core.Agent;
 
 namespace Rigbay.Cli;
@@ -18,6 +19,10 @@ internal static class Help
         int width = AgentCatalog.Ops.Max(o => Usage(o).Length) + 2;
         foreach (var op in AgentCatalog.Ops)
             sb.AppendLine($"  {Usage(op).PadRight(width)}{Approval(op),-7} {First(op.Summary)}");
+        sb.AppendLine();
+        sb.AppendLine("For agents:");
+        sb.AppendLine($"  {"mcp [--wait <s>]".PadRight(width)}{"",-7} An MCP server on stdin and stdout: every command above as a tool (rigbay mcp --help).");
+        sb.AppendLine($"  {"skill [--out <file>]".PadRight(width)}{"",-7} Prints the agent skill file (SKILL.md) generated from these commands.");
         sb.AppendLine();
         sb.AppendLine("Options:");
         sb.AppendLine("  --json               print exactly Rigbay's reply (one JSON document), also for errors");
@@ -56,6 +61,39 @@ internal static class Help
         }
         sb.AppendLine();
         sb.AppendLine($"JSON request: {{\"v\":2,\"op\":\"{op.Name}\",\"args\":{{...}}}}   (rigbay describe --json lists every op)");
+        return sb.ToString();
+    }
+
+    public static string Mcp()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("rigbay mcp - an MCP server on stdio, for AI agents (Claude Code and other MCP clients).");
+        sb.AppendLine();
+        sb.AppendLine("Usage: rigbay [--pipe-suffix <name>] mcp [--wait <s>]");
+        sb.AppendLine();
+        sb.AppendLine("It reads MCP messages (JSON-RPC 2.0, one per line) on stdin and answers on stdout; nothing else is written to stdout,");
+        sb.AppendLine("diagnostics go to stderr. Each tool call becomes one request to the running Rigbay on its named pipe. The tools are the");
+        sb.AppendLine("commands of rigbay help, with _ for the space (page_set, modules_install, wait). Reads answer at once. Every change");
+        sb.AppendLine("waits until you press Approve in the Rigbay window, every time. A change that is not answered within --wait seconds");
+        sb.AppendLine($"(default {McpTools.DefaultWaitSeconds}, or the call's own wait argument) answers pending with a request id for the wait tool; the dialog stays open.");
+        sb.AppendLine($"Protocol versions: {string.Join(", ", McpServer.SupportedVersions)}.");
+        sb.AppendLine();
+        sb.AppendLine("Add it to Claude Code (the folder where Rigbay is installed):");
+        sb.AppendLine("  claude mcp add rigbay -- \"C:\\Program Files\\Rigbay\\rigbay.exe\" mcp");
+        sb.AppendLine("Other MCP clients (JSON configuration):");
+        sb.AppendLine("  {\"mcpServers\":{\"rigbay\":{\"command\":\"C:\\\\Program Files\\\\Rigbay\\\\rigbay.exe\",\"args\":[\"mcp\"]}}}");
+        return sb.ToString();
+    }
+
+    public static string Skill()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("rigbay skill - prints the agent skill file (SKILL.md, name: rigbay) generated from the commands of rigbay help.");
+        sb.AppendLine();
+        sb.AppendLine("Usage: rigbay skill [--out <file>]");
+        sb.AppendLine();
+        sb.AppendLine("  --out <file>   write it to this file (UTF-8), for example %USERPROFILE%\\.claude\\skills\\rigbay\\SKILL.md");
+        sb.AppendLine("Works without a running Rigbay. Module verbs and page rows are not in it: an agent finds them with rigbay describe --json.");
         return sb.ToString();
     }
 
