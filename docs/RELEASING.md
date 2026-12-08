@@ -183,11 +183,13 @@ procedure; the user side is `docs/USER-GUIDE.md`.
 
 ```
 install.ps1  uninstall.ps1  README.txt  LICENSE
-app\          Rigbay.App.exe and everything dotnet publish writes, minus *.pdb and *.xml
+app\          Rigbay.App.exe and everything dotnet publish writes, minus *.pdb and *.xml;
+              rigbay.exe (command line and MCP server, docs/AGENT.md), one file next to Rigbay.App.exe
 modules\      empty (a module folder placed here is copied by install.ps1)
 ```
 
-71 files, about 39 MB unpacked, about 10 MB zipped. **Framework-dependent**: it needs the .NET 10 runtime (`Microsoft.NETCore.App 10.x`, read from
+72 files, about 39 MB unpacked, about 11 MB zipped. `rigbay.exe` is a single-file, framework-dependent publish of `src\Rigbay.Cli` (about 290 KB,
+`asInvoker`, the same .NET 10 runtime); `install.ps1` copies it with the app and, with `-AddToPath`, adds the program folder to the user's PATH. **Framework-dependent**: it needs the .NET 10 runtime (`Microsoft.NETCore.App 10.x`, read from
 `Rigbay.App.runtimeconfig.json`: the Desktop runtime is not needed) and the Windows App Runtime 1.8. There is no self-contained build on purpose: 1.8 self-contained crashed at
 start in the spike and again when tried in `tools\build.ps1` (`docs/spike/SPIKE.md`, `docs/APP.md`). The installer checks both prerequisites and, only after asking (or
 with `-InstallPrerequisites`), installs them with `winget install --id Microsoft.DotNet.Runtime.10` and `Microsoft.WindowsAppRuntime.1.8` (both ids found with `winget search --exact`).
@@ -205,11 +207,15 @@ powershell -ExecutionPolicy Bypass -File tools\package-app.ps1 -Ref main -Out D:
 2. `dotnet publish src\Rigbay.App -c Release -r win-x64 --self-contained false` with `ContinuousIntegrationBuild`, **`DebugType=none`**. The XAML compiler's generated
    code carries `#line` directives with the clone's absolute path; they end up in the pdb, and the pdb's id and checksum are written into the dll, so two builds from two
    folders differed in `Rigbay.App.dll` until the pdb was left out (the zip ships none anyway; stack traces in the log have method names, no line numbers).
+   Then `dotnet publish src\Rigbay.Cli` with the same settings plus `-p:PublishSingleFile=true` into its own folder; it must give exactly `rigbay.exe`,
+   which is copied next to `Rigbay.App.exe` (a name that is already there fails the script).
 3. Lays out the zip, writes it: ordinal name order, forward slashes, every timestamp the commit's UTC time (2 s resolution), deflate. Prints size and SHA-256 and writes
    `<zip>.sha256`.
 4. Checks the zip it just wrote, from an extracted copy: the exe has the embedded manifest with `requestedExecutionLevel level="requireAdministrator"`, an icon group,
    `ProductVersion` equal to the version, `ProductName` Rigbay; no `.pdb`; `modules\` empty; no scratch path, user name, machine name or `C:\Users\` string in any file (ASCII and UTF-16);
-   no vendor-named file; both scripts parse and are plain ASCII. Any problem fails the script and the zip must not be released.
+   no vendor-named file; both scripts parse and are plain ASCII. `app\rigbay.exe` is there, its manifest says `asInvoker`, its `ProductVersion` is the version,
+   `rigbay.exe --help` exits 0 from the extracted folder in a normal (not elevated) process, so without a UAC prompt, and `rigbay.exe mcp` answers a
+   ping with exactly one line on stdout. Any problem fails the script and the zip must not be released.
 
 Same commit gives the same bytes: two runs from two random clone folders gave the same SHA-256 (PowerShell 5.1, SDK 10.0.403). As for modules (section 4), **the hash that counts is that of the file you upload**;
 download the asset and compare.
@@ -224,7 +230,10 @@ All of this runs on a machine that must not be touched: everything goes to scrat
   install, upgrade over a running instance (it must be quit by the installer), the task XML equal to the one the app writes itself (`--task-name <other test name> --script startup:on`),
   `uninstall.ps1 -WhatIf`, uninstall (modules and settings kept), reinstall, `-RemoveData`, a non-empty foreign folder refused, and both scripts from a non-elevated shell (they open an elevated one; `-NoPause` closes it).
   Never use the real names (`C:\Program Files\Rigbay`, the task `Rigbay`, the real Start menu) on a machine you work on; the test switches exist for that.
-- All of the install/uninstall steps above are scripted in `tools\test-installer.ps1` (scratch folders and test names only, 28 checks): run the elevated part with `tools\e2e\invoke-elevated.ps1 -File tools\test-installer.ps1 -Arguments @('-ZipDir', '<extracted zip>')` (24 checks) and the non-elevated part from a normal shell with `tools\test-installer.ps1 -ZipDir <extracted zip> -Unelevated` (4 checks); remove the admin-only scratch folder afterwards with `tools\remove-elevated.ps1 tools\out\installer-test`.
+- All of the install/uninstall steps above are scripted in `tools\test-installer.ps1` (scratch folders and test names only, 43 checks): run the elevated part with `tools\e2e\invoke-elevated.ps1 -File tools\test-installer.ps1 -Arguments @('-ZipDir', '<extracted zip>')` (37 checks; 36 with `-NoRunningInstance`) and the non-elevated part from a normal shell with `tools\test-installer.ps1 -ZipDir <extracted zip> -Unelevated` (6 checks); remove the admin-only scratch folder afterwards with `tools\remove-elevated.ps1 tools\out\installer-test`.
+  They include `rigbay.exe`: installed byte-equal next to the app, `--help` from the installed folder in the non-elevated shell, and `-AddToPath` on a scratch
+  key (`-PathKey HKCU:\Software\Rigbay-test-<guid>\Environment`, removed at the end; the real `HKCU\Environment` is never read or written): added once,
+  kept on upgrade, removed by uninstall, an entry that was already there left alone, `-WhatIf` changes nothing, and the PATH that was there restored exactly.
 - The end-to-end flow against the extracted zip: `tools\e2e\run.ps1 -AppDir <extracted>\app`; against the released asset: `tools\e2e\run.ps1 -Tag v<version>` (it downloads the asset).
 - `tools\stop-elevated.ps1` afterwards, and `tools\remove-elevated.ps1 <folder under tools\out>` for scratch folders the installer made admin-only.
 
