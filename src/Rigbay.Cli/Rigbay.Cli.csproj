@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- rigbay.exe: the command line for people and agents (AG1, docs/AGENT.md). It speaks protocol v2 on the instance pipe of the running Rigbay
+       and needs no rights of its own (asInvoker): every change it asks for waits for the owner's Approve in the Rigbay window. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Rigbay.Cli</RootNamespace>
+    <AssemblyName>rigbay</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the wire constants and the op catalog are shared with the app, not referenced: rigbay.exe loads nothing of Rigbay's -->
+    <Compile Include="..\Rigbay.Core\Agent\AgentWire.cs" Link="Shared\AgentWire.cs" />
+    <Compile Include="..\Rigbay.Core\Agent\AgentCatalog.cs" Link="Shared\AgentCatalog.cs" />
+    <InternalsVisibleTo Include="Rigbay.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

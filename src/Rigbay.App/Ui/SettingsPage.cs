@@ -114,6 +114,12 @@ static class SettingsPage
         };
         var releasePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { wait, release } };
         general.Children.Add(new SettingsCard { Header = Host.T("settings.release-memory"), Description = Host.T("settings.release-memory-desc"), Content = releasePanel });
+
+        // agents (AG1): the owner's switch. On, programs may read Rigbay and ask; every change they ask for still waits for Approve in this window.
+        var agents = new ToggleSwitch { IsOn = AppState.Settings.AllowAgents, OnContent = "", OffContent = "", MinWidth = 0 };
+        AutomationProperties.SetName(agents, Host.T("settings.allow-agents"));
+        agents.Toggled += (_, _) => { if (agents.IsOn != AppState.Settings.AllowAgents) Agent.AgentHost.SetAllowed(agents.IsOn); };
+        general.Children.Add(new SettingsCard { Header = Host.T("settings.allow-agents"), Description = Host.T("settings.allow-agents-desc"), Content = agents });
         page.Children.Add(general);
 
         // ---------------------------------------------------------------- Tray (what the icon's tooltip says)

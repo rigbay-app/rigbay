@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 1,
+  "id": "agent-test",
+  "name": "Agent test module",
+  "version": "1.0.0",
+  "author": "Rigbay tests",
+  "description": "Rows and verbs for the agent interface tests. Changes nothing on the machine.",
+  "entry": { "assembly": "Rigbay.AgentTestModule.dll", "type": "Rigbay.AgentTestModule.AgentTestModule" },
+  "hostApi": ">=0.1.4 <0.2",
+  "group": "other",
+  "languages": "lang"
+}

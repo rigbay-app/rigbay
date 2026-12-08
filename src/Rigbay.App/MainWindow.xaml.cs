@@ -35,6 +35,8 @@ public sealed partial class MainWindow : Window
     internal RowRenderer? LastRenderer;
     internal List<SearchItem> SearchIndex = new();
     internal Options Opt => _opt;
+    /// <summary>What the window shows: "dashboard", "modules", "settings" or a <see cref="ModuleEntry"/> (agent ops refresh the Settings page they changed).</summary>
+    internal object CurrentTarget => _current;
     internal int WindowProcHotkeys, WindowProcTray;
     internal int ShowRequests;
     internal IEnumerable<NavigationViewItem> NavItems() => AllNavItems();
@@ -174,9 +176,10 @@ public sealed partial class MainWindow : Window
         Host.Tray.Add();
         Host.Tray.StartTipUpdates();   // the tooltip says how the PC is (TR-1)
         Host.Toast.Register();
-        if (!_opt.AllowMulti)
+        // the instance pipe: the owner's Rigbay, or a test instance with its own --pipe-suffix (never the default name next to the owner's)
+        if (!_opt.AllowMulti || _opt.PipeSuffix != null)
         {
-            _server = new InstanceServer
+            _server = new InstanceServer(Agent.AgentHost.Create())
             {
                 OnShow = () => Ui.Post(null, ShowFromTray),
                 OnQuit = () => Ui.Post(null, async () => await QuitAsync()),
@@ -298,6 +301,7 @@ public sealed partial class MainWindow : Window
         if (_quitting) return;
         _quitting = true;
         AppLog.Info("quitting");
+        Agent.AgentHost.Dispose();   // a question that is open closes; waiting agent requests end as "quitting"
         try { await Task.Run(Host.Core.Shutdown); } catch (Exception ex) { AppLog.Error("shutdown failed", ex); }
         Host.Hotkeys?.UnregisterAll();
         Host.Tray?.Remove();

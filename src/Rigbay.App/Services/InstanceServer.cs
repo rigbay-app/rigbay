@@ -1,75 +1,41 @@
 using System.IO.Pipes;
-using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Rigbay.Core;
+using Rigbay.Core.Agent;
 
 namespace Rigbay.App.Services;
 
 /// <summary>
-/// The running instance listens on a named pipe (only this user may connect). A second start sends "show"
-/// (the first window comes forward); a command-line verb sends "cmd" with its words and gets the result back.
+/// The running instance listens on a named pipe: only this user, never a remote client (Core's <see cref="AgentPipeServer"/>). A second start sends
+/// "show" (the first window comes forward); <c>Rigbay.App.exe &lt;module&gt; &lt;verb&gt;</c> sends "cmd" with its words and gets the result back, and
+/// the install scripts send "quit" (both only from an elevated caller). <c>rigbay.exe</c> and agents speak protocol v2 on the same pipe.
+/// <c>--pipe-suffix</c> gives a test instance its own pipe name.
 /// </summary>
 sealed class InstanceServer : IDisposable
 {
-    public static string PipeName => "Rigbay.App." + WindowsIdentity.GetCurrent().User?.Value;
+    /// <summary>From <c>--pipe-suffix</c>: the pipe is <c>Rigbay.App.&lt;SID&gt;.&lt;suffix&gt;</c>, for this process as a server and as a client.</summary>
+    public static string? Suffix { get; set; }
 
-    readonly CancellationTokenSource _cts = new();
-    Task? _loop;
+    public static string PipeName => AgentWire.PipeName(WindowsIdentity.GetCurrent().User?.Value ?? "", Suffix);
 
-    public Action? OnShow { get; set; }
-    /// <summary>"quit": the install and uninstall scripts ask the running instance to shut down the way the tray's Quit does (modules get their shutdown call).</summary>
-    public Action? OnQuit { get; set; }
-    public Func<IReadOnlyList<string>, Task<(int Exit, string Output)>>? OnCommand { get; set; }
+    readonly AgentPipeServer _pipe;
 
-    public void Start() => _loop = Task.Run(Loop);
-
-    async Task Loop()
+    public InstanceServer(AgentService? service)
     {
-        while (!_cts.IsCancellationRequested)
-        {
-            NamedPipeServerStream? server = null;
-            try
-            {
-                var security = new PipeSecurity();
-                security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User!, PipeAccessRights.FullControl, AccessControlType.Allow));
-                server = NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
-                await server.WaitForConnectionAsync(_cts.Token);
-                _ = Task.Run(() => Serve(server));
-            }
-            catch (OperationCanceledException) { server?.Dispose(); return; }
-            catch (Exception ex)
-            {
-                server?.Dispose();
-                AppLog.Warn("instance pipe error", ex);
-                try { await Task.Delay(500, _cts.Token); } catch { return; }
-            }
-        }
+        _pipe = new AgentPipeServer(PipeName, Host.Core.Log.ForSource("host")) { Service = service };
     }
 
-    async Task Serve(NamedPipeServerStream pipe)
+    public Action? OnShow { get => _pipe.OnShow; set => _pipe.OnShow = value; }
+    /// <summary>"quit": the install and uninstall scripts ask the running instance to shut down the way the tray's Quit does (modules get their shutdown call).</summary>
+    public Action? OnQuit { get => _pipe.OnQuit; set => _pipe.OnQuit = value; }
+    public Func<IReadOnlyList<string>, Task<(int Exit, string Output)>>? OnCommand { get => _pipe.OnCommand; set => _pipe.OnCommand = value; }
+
+    public void Start()
     {
-        using (pipe)
-        {
-            try
-            {
-                using var reader = new StreamReader(pipe, new UTF8Encoding(false), leaveOpen: true);
-                var line = await reader.ReadLineAsync();
-                var words = JsonSerializer.Deserialize<string[]>(line ?? "[]") ?? Array.Empty<string>();
-                (int, string) result;
-                if (words.Length > 0 && words[0] == "show") { OnShow?.Invoke(); result = (0, ""); }
-                else if (words.Length > 0 && words[0] == "quit" && OnQuit != null) { OnQuit(); result = (0, ""); }
-                else if (words.Length > 1 && words[0] == "cmd" && OnCommand != null) result = await OnCommand(words.Skip(1).ToList());
-                else result = (2, "unknown request");
-                var reply = JsonSerializer.Serialize(new { exit = result.Item1, output = result.Item2 });
-                var bytes = new UTF8Encoding(false).GetBytes(reply + "\n");
-                await pipe.WriteAsync(bytes);
-                await pipe.FlushAsync();
-            }
-            catch (Exception ex) { AppLog.Warn("instance pipe request failed", ex); }
-        }
+        _pipe.Start();
+        AppLog.Info("instance pipe: " + PipeName);
     }
 
     /// <summary>Sends a request to a running instance. Returns null when none is listening.</summary>
@@ -91,5 +57,5 @@ sealed class InstanceServer : IDisposable
         catch (Exception) { return null; }
     }
 
-    public void Dispose() { _cts.Cancel(); }
+    public void Dispose() => _pipe.Dispose();
 }

@@ -3,6 +3,11 @@
 All notable changes to the Rigbay app (`rigbay-app/rigbay`). Modules are released from their own repositories and have their own history.
 All releases are pre-releases (major version 0). The files are not code-signed.
 
+## Unreleased
+
+- **Agents can read Rigbay and ask for changes.** A new console program, `rigbay.exe`, and a JSON protocol on Rigbay's own pipe let a script or an AI agent read everything the window shows (modules, pages, readings, logs, settings) and ask for any change the window can make. Every change opens a dialog in the Rigbay window that says which program asks and exactly what changes, and runs only after you press **Approve**, every time; nothing is remembered as approved. It works only on this PC for your own user (no network, other machines are refused), and passwords and keys never leave. Modules can be installed this way only from the registry, by name. **Settings > General > Allow agents** turns it off. Reference: `docs/AGENT.md`. `rigbay.exe` is not in the installer yet.
+- **Other programs can no longer quit Rigbay or run module commands without asking.** The old way a second `Rigbay.App.exe` hands a command to the running one is now open only to programs running as administrator (as `Rigbay.App.exe` itself always does); a normal program gets "use rigbay.exe". Bringing the window forward still works from any program.
+
 ## 0.1.5 (2026-11-13)
 
 A release that extends the module contract (host API 0.1.4, revision 4) and brings two new modules. The modules you already have keep working: the installed ones declare `>=0.1.3` and need nothing from this release. The module releases that use API 0.1.4 (Watch, Game scenes, and new versions of XTU, PredatorSense, Steam access, Remote tunnel, Recorder and GPU) **need Rigbay 0.1.5 or newer**.

@@ -41,7 +41,7 @@ static partial class SelfTest
         AppLog.Info(line);
     }
 
-    const string SiblingReason = "--allow-multi: this instance has no pipe server and no single-instance mutex, so the check would reach another Rigbay running on this machine";
+    const string SiblingReason = "--allow-multi without --pipe-suffix: this instance has no pipe server and no single-instance mutex, so the check would reach another Rigbay running on this machine";
 
     public static async Task Run(MainWindow w)
     {
@@ -165,6 +165,7 @@ static partial class SelfTest
 
         // ---------------------------------------------------------------- hotkey, tray, toast, commands
         await HostServiceChecks(w, fan);
+        await AgentChecks(w, fan);
 
         // ---------------------------------------------------------------- brand: window mark, tray icon, module icons
         await BrandChecks(w);
@@ -948,7 +949,7 @@ static partial class SelfTest
                 listed.Split('\n').Any(l => l.StartsWith("demo-future") && (l.Contains("  enabled") || l.Contains("  disabled"))) && listed.Contains("demo-fan  "), listed.ReplaceLineEndings(" | "));
         }
         await Cmd("hardware verb refused without approval", new[] { "demo-fan", "max" }, 1);
-        if (Host.Options.AllowMulti) { Skip("command: forwarded to the running instance over the pipe", SiblingReason); return; }
+        if (Host.Options.AllowMulti && Host.Options.PipeSuffix == null) { Skip("command: forwarded to the running instance over the pipe", SiblingReason); return; }
         var piped = await InstanceServer.SendAsync(new[] { "cmd", "demo-fan", "status" });
         R("command: forwarded to the running instance over the pipe", piped is { Exit: 0 } && piped.Value.Output.Contains("mode="), $"{piped?.Exit} '{piped?.Output}'");
     }

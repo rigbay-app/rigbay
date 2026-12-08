@@ -1,0 +1,50 @@
+# Agent test module: English. Every key starts with module.agent-test.
+@code = en
+@name = English
+
+module.agent-test.name = Agent test module
+module.agent-test.description = Rows and verbs for the agent interface tests. Changes nothing on the machine.
+module.agent-test.state = Mode {0}
+
+module.agent-test.group.basic = Basic
+module.agent-test.group.profiles = Profiles
+
+module.agent-test.row.mode = Mode
+module.agent-test.mode.quiet = Quiet
+module.agent-test.mode.normal = Normal
+module.agent-test.mode.fast = Fast
+module.agent-test.effect.mode = Pretends to set the fan mode. Nothing on this machine changes.
+module.agent-test.row.echo = Echo
+module.agent-test.row.limit = Limit
+module.agent-test.effect.limit = Pretends to set a power limit. Nothing on this machine changes.
+module.agent-test.limit.unlucky = 13 is not allowed
+module.agent-test.row.label = Label
+module.agent-test.row.key = Shortcut
+module.agent-test.row.status = Status
+module.agent-test.row.dup = Twin
+module.agent-test.row.locked = Locked
+module.agent-test.row.locked.description = Locked while the test says so
+module.agent-test.row.boost = Boost
+module.agent-test.button.boost = Start boost
+module.agent-test.button.boost-off = Boost off
+module.agent-test.effect.boost = Pretends to start a boost. Nothing on this machine changes.
+module.agent-test.boost.on = Boost started
+module.agent-test.boost.off = Boost stopped
+module.agent-test.row.clear = History
+module.agent-test.button.clear = Clear
+module.agent-test.confirm.clear = Clear {0}?
+module.agent-test.cleared = Cleared
+module.agent-test.row.info = Note
+module.agent-test.row.secret = Connect
+module.agent-test.row.profile = Gaming
+module.agent-test.row.profile.on = Gaming on
+module.agent-test.row.fan = Fan
+module.agent-test.row.fragile = Fragile
+
+module.agent-test.cmd.get = Prints the values
+module.agent-test.cmd.set = Sets the limit
+module.agent-test.cmd.ask = Asks n times
+module.agent-test.cmd.leak = Asks again after it returned
+module.agent-test.cmd.leaked = What the late question got
+module.agent-test.preview.set = Limit to {0}
+module.agent-test.detail.set = Limit: {0} → {1}
