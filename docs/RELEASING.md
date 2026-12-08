@@ -217,7 +217,8 @@ powershell -ExecutionPolicy Bypass -File tools\package-app.ps1 -Ref main -Out D:
    `rigbay.exe --help` exits 0 from the extracted folder in a normal (not elevated) process, so without a UAC prompt, and `rigbay.exe mcp` answers a
    ping with exactly one line on stdout. Any problem fails the script and the zip must not be released.
 
-Same commit gives the same bytes: two runs from two random clone folders gave the same SHA-256 (PowerShell 5.1, SDK 10.0.403). As for modules (section 4), **the hash that counts is that of the file you upload**;
+Same commit gives the same bytes: two runs from two random clone folders gave the same SHA-256 (PowerShell 5.1, SDK 10.0.403). `rigbay.exe` alone
+also came out byte-equal from a clean clone and from a worktree (2026-12-08). As for modules (section 4), **the hash that counts is that of the file you upload**;
 download the asset and compare.
 
 ### 11.3 Test before the release

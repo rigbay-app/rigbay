@@ -283,3 +283,20 @@ Not verified: the notification when the window cannot come forward (the window w
 this layer (only demo modules were written); `modules install/update/remove` against the real registry; `app restart`; `--uninstall-cleanup`
 and the install scripts against the new pipe (they are elevated, which the self-test's forwarded command shows for the same code path);
 Narrator on the dialog.
+
+MCP and packaging, verified (2026-12-08): `Rigbay.Cli.Tests` drives the server in process and as the real `rigbay.exe` process: both handshakes,
+`tools/list` against the op catalog and against the real `describe` of a Core service on a real pipe, reads, approved, denied (and remembered),
+pending then `wait`, `busy`, `disabled`, `failed`, `not_running`, malformed and oversized input, a 900 KB reply, concurrency and cancellation,
+protocol-only stdout. A live run against an elevated test instance (`--allow-multi`, scratch `--data`, `--pipe-suffix`, demo modules) with a
+JSON-RPC client of its own over `rigbay.exe --pipe-suffix <x> mcp`: `initialize`, `tools/list` (34 tools, one per op of `describe`), `status`,
+`page_get`, a `page_set` approved and one denied by pressing the dialog through UI Automation (the dialog named `rigbay.exe`, the row and
+`2 -> 5`), the identical denied request refused at once, `pending` then `wait` while the owner approved, the audit lines, `server/discover` and a
+stateless 2026-07-28 call, `app_quit` approved, then `not_running` with the `app_start` hint, and exit 0 when stdin closed. `package-app.ps1`
+on the branch: all checks, including `rigbay.exe --help` from the extracted folder without UAC; `rigbay.exe` came out byte-equal from two
+folders. `tools\test-installer.ps1` on that zip: 36 of 36 elevated (`-NoRunningInstance`) and 6 of 6 non-elevated, `-AddToPath` on a scratch
+key only.
+
+Not verified: a real MCP client (Claude Code or another) connected to `rigbay mcp`; nothing was registered in any agent's configuration.
+`-AddToPath` against a real user's `Environment` key, the `WM_SETTINGCHANGE` broadcast and a new terminal finding `rigbay` on the PATH (only the
+scratch key was used). `app_start` through MCP, and `modules_*` through MCP against the real registry. The installer test's two running-instance
+steps (skipped with `-NoRunningInstance` because the owner's Rigbay was running).
