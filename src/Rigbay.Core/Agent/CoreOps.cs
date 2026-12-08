@@ -457,9 +457,9 @@ internal static class CoreOps
         var record = c.Host.Plans.AllApprovals().FirstOrDefault(a => a.Owner == parts[0] && a.PlanId == parts[1] && !a.Revoked)
             ?? throw new AgentException(AgentErrors.NotFound, $"There is no approved plan '{text}'.");
         var owner = c.Host.Find(record.Owner);
-        var change = new AgentChange("Revoke the approval of " + text)
+        var change = new AgentChange(c.Host.Languages.F("core.agent.revoke", text))
         {
-            Notes = new[] { (owner?.DisplayName ?? record.Owner) + " can no longer run these steps by itself:" }.Concat(record.Lines).ToArray(),
+            Notes = new[] { c.Host.Languages.F("core.agent.revoke-note", owner?.DisplayName ?? record.Owner) }.Concat(record.Lines).ToArray(),
         };
         return c.ProposeAsync(new AgentProposal
         {

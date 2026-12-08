@@ -80,6 +80,9 @@ sealed class AppSettings
     public int ReleaseMemoryDelaySeconds { get; set; } = 60;
     /// <summary>What the tray icon's tooltip shows: Automatic (the default) or the owner's own list. A file from before this setting reads as Automatic.</summary>
     public TrayTipSettings TrayTip { get; set; } = new();
+    /// <summary>"Allow agents (rigbay.exe and MCP)": off, every agent request but <c>hello</c> answers <c>disabled</c>. Every change an agent asks for
+    /// still waits for the owner's Approve in the window; this switch only stops the asking. Not settable through the agent layer.</summary>
+    public bool AllowAgents { get; set; } = true;
 }
 
 static class AppState

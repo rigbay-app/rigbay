@@ -1,5 +1,0 @@
-# Agent test module: Vietnamese.
-@code = vi
-@name = Tiếng Việt
-
-module.agent-test.name = Module thử agent

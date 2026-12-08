@@ -8,7 +8,7 @@ sealed class Options
 {
     static readonly HashSet<string> WithValue = new(StringComparer.OrdinalIgnoreCase)
     {
-        "--data", "--modules", "--theme", "--lang", "--shot", "--shot-mode", "--page", "--script", "--out", "--size", "--exit-after", "--selftest-out", "--accent", "--shot-scale", "--time-scale", "--registry", "--wait-pid", "--slow-download", "--task-name", "--trim-delay", "--trim-steps",
+        "--data", "--modules", "--theme", "--lang", "--shot", "--shot-mode", "--page", "--script", "--out", "--size", "--exit-after", "--selftest-out", "--accent", "--shot-scale", "--time-scale", "--registry", "--wait-pid", "--slow-download", "--task-name", "--trim-delay", "--trim-steps", "--pipe-suffix",
     };
 
     public string? Data, Modules, Theme, Lang, Shot, ShotMode = "printwindow", Page, Script, Out, Size, SelfTestOut, Accent;
@@ -34,6 +34,9 @@ sealed class Options
     public string? TaskName;
     /// <summary><c>--uninstall-cleanup</c>: ask a running instance to quit, then remove the logon task. With <c>--keep-task</c> only the quit (used by an upgrade).</summary>
     public bool UninstallCleanup, KeepTask;
+    /// <summary><c>--pipe-suffix &lt;name&gt;</c>: the instance pipe is <c>Rigbay.App.&lt;SID&gt;.&lt;name&gt;</c> (a test instance next to the owner's Rigbay; with
+    /// <c>--allow-multi</c> it is the only way such an instance listens). Checked in Program: letters, digits, <c>_</c> and <c>-</c>, at most 32.</summary>
+    public string? PipeSuffix;
     /// <summary>Test switch: behave as on the first start without modules (opens the Modules page).</summary>
     public bool FirstRun;
     public List<string> Positional { get; } = new();
@@ -87,6 +90,7 @@ sealed class Options
                 case "--uninstall-cleanup": o.UninstallCleanup = true; break;
                 case "--keep-task": o.KeepTask = true; break;
                 case "--task-name": o.TaskName = Next(); break;
+                case "--pipe-suffix": o.PipeSuffix = Next(); break;
                 default:
                     if (WithValue.Contains(a)) Next();
                     break;

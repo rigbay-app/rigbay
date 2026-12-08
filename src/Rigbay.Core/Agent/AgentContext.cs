@@ -79,5 +79,6 @@ public sealed class AgentContext
         return entry;
     }
 
-    internal static string Show(JsonNode? node) => node is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : node?.ToJsonString() ?? "null";
+    /// <summary>A JSON value as a person reads it: a text without quotes, anything else as JSON.</summary>
+    public static string Show(JsonNode? node) => node is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : node?.ToJsonString() ?? "null";
 }

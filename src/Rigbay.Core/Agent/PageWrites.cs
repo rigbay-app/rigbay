@@ -80,7 +80,7 @@ internal static class PageWrites
             To = newText,
             EffectText = row.HardwareEffect is { } fx ? PageView.T(e, fx.DescriptionKey) : null,
             EffectKind = row.HardwareEffect?.Kind,
-            Notes = NoteList(Equals(old, value) ? "This is the value it has now; nothing will change." : null),
+            Notes = NoteList(Equals(old, value) ? e.Host.Languages.T("core.agent.same-value") : null),
         };
         var scope = row.HardwareEffect is { } effect ? new ScopeRule(e.Id, effect.Kind, PageView.T(e, effect.DescriptionKey), Revert: false) : null;
         var action = new AgentAction
@@ -148,11 +148,11 @@ internal static class PageWrites
         string? confirm = b.ConfirmKey is { Length: > 0 } && !b.ChangesHardware ? PageView.ConfirmText(e, item) : null;
         var change = new AgentChange(Heading(e, b))
         {
-            Command = $"Press \"{label}\"",
+            Command = e.Host.Languages.F("core.agent.press", label),
             EffectText = b.HardwareEffect is { } fx ? PageView.T(e, fx.DescriptionKey) : null,
             EffectKind = b.HardwareEffect?.Kind,
-            Notes = NoteList(PageView.T(e, b.DescriptionKey), confirm is null ? null : "The page asks: " + confirm,
-                b.HardwareEffect is { Revertible: false } ? "This cannot be undone." : null),
+            Notes = NoteList(PageView.T(e, b.DescriptionKey), confirm is null ? null : e.Host.Languages.F("core.agent.page-asks", confirm),
+                b.HardwareEffect is { Revertible: false } ? e.Host.Languages.T("core.agent.cannot-undo") : null),
         };
         var scope = b.HardwareEffect is { } effect ? new ScopeRule(e.Id, effect.Kind, PageView.T(e, effect.DescriptionKey), Revert: false) : null;
         var action = new AgentAction
@@ -198,7 +198,7 @@ internal static class PageWrites
             if (!PageView.PressedButtons.TryGetValue(b, out _)) throw new AgentException(AgentErrors.Failed, $"Nothing to revert: '{rowId}' was not pressed through rigbay.exe since its page was built.");
             var revertLabel = b.RevertButtonKey is { Length: > 0 } rbk ? PageView.T(e, rbk) : e.Host.Languages.T("core.revert.generic");
             var detail = $"{header}: {revertLabel}";
-            var change = new AgentChange(Heading(e, b)) { Command = "Revert: " + revertLabel, EffectText = revertText, EffectKind = effect?.Kind };
+            var change = new AgentChange(Heading(e, b)) { Command = e.Host.Languages.F("core.agent.revert", revertLabel), EffectText = revertText, EffectKind = effect?.Kind };
             return new PreparedAction(change, new AgentAction
             {
                 Label = "revert " + rowId,
@@ -232,7 +232,7 @@ internal static class PageWrites
             To = known ? PageView.Display(e, row, previous) : null,
             EffectText = revertText,
             EffectKind = effect?.Kind,
-            Notes = NoteList(known ? null : "Back to the value before the last change made in the window." + (effect is { SafeRevert: false } ? " Rigbay shows the exact values in a second question before it writes." : "")),
+            Notes = NoteList(known ? null : e.Host.Languages.T("core.agent.revert-window") + (effect is { SafeRevert: false } ? " " + e.Host.Languages.T("core.agent.revert-second") : "")),
         };
         return new PreparedAction(valueChange, new AgentAction
         {
@@ -275,13 +275,13 @@ internal static class PageWrites
                 var text = await Task.Run(() => e.InvokeFor("Preview " + command.Verb, () => describe(args), null)).WaitAsync(host.Options.PreviewTimeout).ConfigureAwait(false);
                 preview = text is { IsEmpty: false } t ? e.Localisation.Resolve(t) : null;
             }
-            catch (TimeoutException) { preview = "(the module did not describe the exact change in time)"; }
+            catch (TimeoutException) { preview = host.Languages.T("core.agent.preview-late"); }
         }
         var effect = info?.Effect;
         var notes = new List<string>();
         if (preview is not null) notes.Add(preview);
-        if (info is null || info.Access == VerbAccess.Unknown) notes.Add("This module did not say what this verb changes.");
-        if (info?.UndoVerb is { Length: > 0 } undo) notes.Add($"Undo: rigbay {e.Id} {undo}");
+        if (info is null || info.Access == VerbAccess.Unknown) notes.Add(host.Languages.T("core.agent.unknown-access"));
+        if (info?.UndoVerb is { Length: > 0 } undo) notes.Add(host.Languages.F("core.agent.undo", $"rigbay {e.Id} {undo}"));
         var change = new AgentChange(e.DisplayName + " · " + command.Verb)
         {
             Command = line,

@@ -19,7 +19,8 @@ namespace Rigbay.App;
 /// </summary>
 sealed class ApprovalPrompt : IApprovalPrompt
 {
-    static readonly SemaphoreSlim OneAtATime = new(1, 1);
+    /// <summary>One question at a time: the module approval dialog and the agent dialog (Agent/AgentPrompt.cs) wait for the same slot.</summary>
+    internal static readonly SemaphoreSlim OneAtATime = new(1, 1);
     static ContentDialog? _current;
 
     /// <summary>Self-test and screenshots answer without a dialog (null = ask the user for real).</summary>

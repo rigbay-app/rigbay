@@ -26,7 +26,6 @@ public sealed class AgentPipeServer : IDisposable
     private int _instances;     // server instances that exist (listening or serving)
     private int _v2;            // open v2 connections
     private bool _warnedHeld;
-    private Task? _loop;
 
     public AgentPipeServer(string pipeName, ILog log)
     {
@@ -60,7 +59,7 @@ public sealed class AgentPipeServer : IDisposable
         return security;
     }
 
-    public void Start() => _loop = Task.Run(LoopAsync);
+    public void Start() => _ = Task.Run(LoopAsync);
 
     private async Task LoopAsync()
     {
@@ -192,11 +191,8 @@ public sealed class AgentPipeServer : IDisposable
         await WriteAsync(pipe, new JsonObject { ["exit"] = result.Exit, ["output"] = result.Output }.ToJsonString()).ConfigureAwait(false);
     }
 
-    public void Dispose()
-    {
-        _cts.Cancel();
-        try { _loop?.Wait(2000); } catch (Exception) { }
-    }
+    /// <summary>Stops listening (the waiting instance closes; connections end at their next read). Does not block.</summary>
+    public void Dispose() => _cts.Cancel();
 
     internal sealed class LineTooLongException : Exception { }
 
