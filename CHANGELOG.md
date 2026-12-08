@@ -3,13 +3,19 @@
 All notable changes to the Rigbay app (`rigbay-app/rigbay`). Modules are released from their own repositories and have their own history.
 All releases are pre-releases (major version 0). The files are not code-signed.
 
-## Unreleased
+## 0.1.6 (2026-12-08)
+
+A release for scripts and AI agents. Nothing changes for modules: the host API stays 0.1.4, and every module that works with 0.1.5 works with 0.1.6.
 
 - **Agents can read Rigbay and ask for changes.** A new console program, `rigbay.exe`, and a JSON protocol on Rigbay's own pipe let a script or an AI agent read everything the window shows (modules, pages, readings, logs, settings) and ask for any change the window can make. Every change opens a dialog in the Rigbay window that says which program asks and exactly what changes, and runs only after you press **Approve**, every time; nothing is remembered as approved. It works only on this PC for your own user (no network, other machines are refused), and passwords and keys never leave. Modules can be installed this way only from the registry, by name. **Settings > General > Allow agents** turns it off. Reference: `docs/AGENT.md`.
 - **`rigbay.exe` comes with Rigbay.** It is in the zip and is installed next to the app (`C:\Program Files\Rigbay\rigbay.exe`). It runs from a normal terminal without a UAC prompt. `install.ps1 -AddToPath` also puts the program folder on your own PATH (off by default; `uninstall.ps1` takes it off again, and only if the installer put it there).
 - **An MCP server for AI agents.** `rigbay mcp` lets Claude Code and other MCP clients use Rigbay through tools (`status`, `describe`, `page_get`, `page_set`, `modules_install`, `wait` and the rest), with the same rules: reads answer at once, and every change waits for your **Approve** in the Rigbay window. A change you have not answered within 50 s comes back as pending, and the agent asks again with `wait`. For Claude Code: `claude mcp add rigbay -- "C:\Program Files\Rigbay\rigbay.exe" mcp`. It speaks MCP 2026-07-28 and the older `initialize` versions back to 2024-11-05, on stdin and stdout only. Nothing is registered with any agent by the installer.
 - **A skill file for agents.** `rigbay skill` prints a `SKILL.md` that tells an agent how to use `rigbay.exe`: the commands, the error codes and the approval rules. The committed copy is `docs/agent-skill/SKILL.md`.
 - **Other programs can no longer quit Rigbay or run module commands without asking.** The old way a second `Rigbay.App.exe` hands a command to the running one is now open only to programs running as administrator (as `Rigbay.App.exe` itself always does); a normal program gets "use rigbay.exe". Bringing the window forward still works from any program.
+
+### Not verified in 0.1.6
+
+Everything an agent can do was run against demo modules in a test copy of Rigbay. A real module was never changed through `rigbay.exe` or MCP, and neither was a module installed, updated or removed from the real registry, nor Rigbay restarted. The approval dialog was answered by a test harness. The tray notice that appears when the window cannot come to the front was not seen on a screen, and no MCP client other than a test script (no Claude Code session) has used `rigbay mcp` yet. The files are not signed.
 
 ## 0.1.5 (2026-11-13)
 
