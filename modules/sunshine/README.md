@@ -11,7 +11,7 @@ list, restarts Sunshine and force-closes the running app. Written against Sunshi
 - **Without a password the module still does the on/off switch, the start type, the status, the metrics and the toast.** The other parts say "Connect to Sunshine first".
 - Metrics on the bus: `sunshine.running`, `sunshine.streaming` (1 while at least one client streams, otherwise 0), `sunshine.clients`, `sunshine.paired` (only while somebody reads it and you are connected).
 - One notification when a device starts streaming and one when the last one stops; a page switch turns it off.
-- English and Vietnamese. Version **0.1.0** (pre-release), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
+- English and Vietnamese. Version **0.1.1** (pre-release), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
   [Rigbay repository](https://github.com/rigbay-app/rigbay).
 
 ## Using it
@@ -59,6 +59,15 @@ end of the log (read only, new lines only) and counts. If the log level is set t
 Under a demand (the page is open, somebody reads the metric, or another module such as Game scenes or Watch asks through the background demand) the module looks at least every 15 s; otherwise it looks every 15 s too
 for the service state, and only reads the paired count (an authenticated call) while somebody wants it.
 
+## When the display stays changed after a stream
+
+If Sunshine changes the display for a stream (Display device configuration, for example "Use only this display" with a virtual display), it puts it back when the app is closed. A plain disconnect in Moonlight
+(not Quit) leaves the app open, so the display stays as the stream set it. Two ways out:
+
+- Turn on **Put the display back when the last device disconnects** under Display (Sunshine's `dd_config_revert_on_disconnect`, off by default). Sunshine then puts the display back once the last device disconnects,
+  after the revert delay, even while the app runs. The trade-off: a short drop in the connection switches the display back and forth.
+- Press **Force close the running app**. Sunshine closes the app and puts the display back.
+
 ## Known limits
 
 - Sunshine 2026.914 has no "max clients" setting, so the page has none. Whether this PC can encode AV1 is not in the web API, so the AV1 choice cannot be hidden.
@@ -78,6 +87,10 @@ Copy `src/Rigbay.Sunshine/bin/Release/net8.0/` (module.json, the icon files, `la
 `SunshineService`, and the network use (`https://localhost:<web port>` only, only with Sunshine's own certificate).
 
 ## What was verified, and what was not (2026-12-05)
+
+**0.1.1 (2026-12-09):** the new switch and the Force close text were checked by tests with fakes only (243 pass, 3 live facts skipped): the row under Display, its default off, on posts `enabled` and off posts `disabled`
+in the whole map with every other key unchanged, the question names the change, Force close answers with its own text, both languages. The key, its words and its default were read from the installed Sunshine 2026.914
+web page and from `config.cpp`/`stream.cpp` at its tag. Not run against the real Sunshine: no setting was saved, Sunshine was not restarted, no app was closed, and no stream was ended to watch the display come back.
 
 Verified, by tests with fakes (236, no real service or Sunshine file is touched by them):
 the probe and its defaults; the stream tracker and the log tail (a temp file: growth, a half line, rotation, a cut file, a file Sunshine keeps open); the service manager (done, already there, disabled, never arrives, busy);

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 (2026-12-09)
+
+Needs Rigbay 0.1.5 or newer, like 0.1.0 (host API unchanged, `hostApi` `>=0.1.4 <0.2`). Written against Sunshine 2026.914.
+
+- New setting under Display: **Put the display back when the last device disconnects** (Sunshine's `dd_config_revert_on_disconnect`, off by default, written as `enabled`/`disabled` like Sunshine's own page does).
+  When it is on, Sunshine puts the display back as soon as the last device disconnects (after the revert delay), even while the app is still running. When it is off, a plain disconnect in Moonlight (not Quit) leaves the
+  app open and the display as the stream set it, until the app is closed. The trade-off: a short drop in the connection switches the display back and forth. It is saved like every other setting: it asks first with
+  the change, then Sunshine restarts.
+- Fix: **Force close the running app** said "Sunshine restarted." after it closed the app. It now says that the app was closed and that Sunshine puts the display back if it changed it for the stream.
+
 ## 0.1.0 (2026-12-05)
 
 First version. Needs Rigbay 0.1.5 or newer (host API 0.1.4, `hostApi` `>=0.1.4 <0.2`). Written against Sunshine 2026.914.
