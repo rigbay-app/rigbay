@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "sunshine",
   "name": "Game streaming",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Rigbay contributors",
   "description": "Turns the Sunshine game-streaming host on and off, pairs Moonlight devices, edits its common settings and apps, and publishes streaming state.",
   "entry": { "assembly": "Rigbay.Sunshine.dll", "type": "Rigbay.Sunshine.SunshineModule" },

@@ -5,7 +5,7 @@ description: Working knowledge of the Rigbay Game streaming module (modules/suns
 
 # Game streaming (Sunshine) module: codebase guide
 
-Module id `sunshine`, group `network`, `modules/sunshine/src/Rigbay.Sunshine` (net8.0), tests in `modules/sunshine/tests/Rigbay.Sunshine.Tests`, version 0.1.0 (unreleased), host API `>=0.1.4 <0.2`.
+Module id `sunshine`, group `network`, `modules/sunshine/src/Rigbay.Sunshine` (net8.0), tests in `modules/sunshine/tests/Rigbay.Sunshine.Tests`, version 0.1.1 (0.1.0 released 2026-12-05 as a pre-release in `rigbay-app/module-sunshine`), host API `>=0.1.4 <0.2`.
 Written against Sunshine 2026.914 (LizardByte, commit 63d35f7). This repository is PUBLIC: no real name, address, user name or password in code, tests, docs or shots (`example-user`, `example-phone`, `192.0.2.x`).
 
 ## Hard constraints (check before you write code)
@@ -42,7 +42,11 @@ Written against Sunshine 2026.914 (LizardByte, commit 63d35f7). This repository 
 - `Sun/ServiceManager.cs`: one change at a time, waits up to 30 s through `IClock.Delay`, `ChangeStatus`. Win32 1058 = start type disabled, 1062 = not started.
 - `Sun/WebClient.cs`: Basic auth on every request (Sunshine has no session), no `Origin` or `Referer` so its CSRF check passes (if it ever answers "CSRF" the client fetches `api/csrf-token` and repeats once),
   per-call timeouts, no body is ever logged, a restart that gets no answer counts as a restart.
-- `Sun/Settings.cs`: `CuratedSettings.All` (20 settings, key names and values checked against Sunshine's own `config.html` and `config.cpp`), `ConfigEdit.Merge` (post the FULL map, change only the keys changed).
+- `Sun/Settings.cs`: `CuratedSettings.All` (21 settings, key names and values checked against Sunshine's own `config.html` and `config.cpp`), `ConfigEdit.Merge` (post the FULL map, change only the keys changed).
+  A new entry: check the key, the words written for on and off and the default in the installed `C:\Program Files\Sunshine\assets\web\assets\config-*.js` (the default map and the row) and `Checkbox-*.js`
+  (a switch writes the same pair of words as the value it was given: the page default `disabled` makes it write `enabled`/`disabled`), and in `config.cpp` at tag `v2026.914.233613` (`bool_f`/`to_bool`, the
+  default in the `video` struct). Fetch the source with `gh api -H "Accept: application/vnd.github.raw" "repos/LizardByte/Sunshine/contents/src/config.cpp?ref=63d35f7"`.
+- Button answers: `SaveToAction(result, doneKey)` takes each button's own success key (`save.done` with the count, `restart.done`, `close-app.done`). Before 0.1.1 Force close said "Sunshine restarted.".
 - `SunshineModule*.cs` (partial class): `.cs` lifecycle, poll, metrics, texts; `.Service` tray, hotkey, `RequestChangeAsync`; `.Access` Connect, Forget, refresh; `.Devices`; `.Config`; `.Apps`; `.Commands`; `.Page`.
 - `Dependencies.cs`: the one place that builds the real service control, files, credentials store, log tail and web client. Tests build `Dependencies` with fakes (`AutoPoll = false`, then `PollOnceAsync`, `WhenIdleAsync`).
 
@@ -58,13 +62,18 @@ so it is never older than twice its interval. The sibling screen-saver task reli
 - `api/config` GET returns every value as a string; POST drops empty values (so an empty string means "not set"). The answer holds `status`, `platform`, `version`: never post them back.
 - `Row.Line` is NOT drawn by the host on a `CustomRow` (the doc says every row kind draws it; `RowRenderer.Custom` does not). The connection state is a `ValueRow` of its own (`row.access.header`).
 - No "max clients" key exists in this version (the brief said "if the key exists"). AV1 availability is not in the web API, so the page cannot hide the AV1 choice.
+- **A plain disconnect leaves the display changed** unless `dd_config_revert_on_disconnect` is on (page row "Put the display back when the last device disconnects", Display, a switch, default off, written
+  `enabled`/`disabled`). In `stream.cpp` (end of a session) Sunshine reverts the display when the last session ends only if this flag is on or no app runs; a Moonlight disconnect without Quit leaves the app
+  (for example "Desktop") running, so with the flag off the display stays as the stream set it (on 2026-12-08 a virtual display stayed the only display and the real monitor stayed dark for a day, until Force close).
+  Closing the app (`proc.terminate`) always reverts. The revert waits `dd_config_revert_delay` first. Trade-off of the flag: a short drop in the connection switches the display back and forth. Sunshine's own page
+  shows this switch only when `dd_configuration_option` is not `disabled`; Rigbay's page always shows it.
 - An app edit covers name, command, working directory, image, the FIRST prepare command (do, undo, administrator) and the FIRST detached command; every other key and entry is kept as Sunshine sent it
   (the draft edits a clone of the app's JSON). The question labels (`command`, `prepare: do`) are English text. Apps are addressed by position; the list is read again and the name compared before a save or delete.
 - Reading Sunshine's certificate file needs administrator rights (its `credentials` folder). Rigbay runs elevated; a normal shell cannot run the live facts (run them with `-Verb RunAs`, as `live-check.ps1` does).
 - Property names in the page model are `HeaderKey`, `DescriptionKey`, `HelpKey` (not `Header`); `MetricDescriptor` has `LabelKey`.
 - Windows shells: a Bash heredoc collapses backslashes (write module.json, regexes and paths with the Edit or Write tool); python `'\t'` in a path becomes a tab (it did, in `Rigbay.sln`).
 
-## Tests (236 plus 3 live facts that are skipped unless `RIGBAY_SUNSHINE_LIVE=1`)
+## Tests (243 plus 3 live facts that are skipped unless `RIGBAY_SUNSHINE_LIVE=1`)
 
 `SunLayerTests` (probe, conf, tracker, log tail with a temp file including rotation, service manager, certificate pin, settings table), `WebClientTests` (a local HTTPS server with its own certificate: auth, CSRF,
 wrong certificate refused with no request seen, 401, config round trip with unknown keys, pairing, unpair, apps), `CredentialStoreTests` (real DPAPI in a temp folder), `ModuleTests`, `AccessTests`, `HygieneTests`

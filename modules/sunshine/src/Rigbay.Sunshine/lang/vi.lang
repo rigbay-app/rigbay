@@ -174,6 +174,7 @@ module.sunshine.settings.pending = {0} thay đổi chưa lưu
 module.sunshine.settings.discarded = Đã bỏ các thay đổi.
 module.sunshine.save.done = Đã lưu {0} thay đổi. Sunshine đã khởi động lại.
 module.sunshine.restart.done = Sunshine đã khởi động lại.
+module.sunshine.close-app.done = Đã đóng ứng dụng đang chạy. Nếu Sunshine đã đổi màn hình cho luồng, giờ nó sẽ trả màn hình về như cũ.
 module.sunshine.save.declined = Chưa đổi gì cả.
 
 module.sunshine.set.sunshine_name.header = Tên máy chủ
@@ -225,6 +226,8 @@ module.sunshine.choice.dd_hdr_option.disabled = Không đổi
 module.sunshine.choice.dd_hdr_option.auto = Khớp với client
 module.sunshine.set.dd_config_revert_delay.header = Chờ trước khi hoàn lại thay đổi màn hình
 module.sunshine.set.dd_config_revert_delay.help = Sunshine chờ bao lâu sau khi luồng kết thúc rồi mới trả màn hình về như cũ, tính bằng mili giây.
+module.sunshine.set.dd_config_revert_on_disconnect.header = Trả màn hình về khi thiết bị cuối cùng ngắt kết nối
+module.sunshine.set.dd_config_revert_on_disconnect.help = Khi bật, Sunshine trả màn hình về như cũ ngay khi thiết bị cuối cùng ngắt kết nối (sau thời gian chờ ở trên), chứ không chỉ khi thoát ứng dụng. Đổi lại, kết nối rớt trong chốc lát cũng làm màn hình bị chuyển qua chuyển lại.
 module.sunshine.set.output_name.header = Màn hình xuất
 module.sunshine.set.output_name.help = Màn hình nào được ghi hình. Để trống thì dùng màn hình chính. Trang web của Sunshine liệt kê tên các màn hình.
 
