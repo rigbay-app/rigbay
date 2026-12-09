@@ -501,6 +501,67 @@ public class SettingsSaveTests
         Assert.Equal("\\\\.\\DISPLAY2", rig.W.Api.PostedConfig["output_name"]);
     }
 
+    private const string RevertOnDisconnect = "dd_config_revert_on_disconnect";
+
+    [Fact]
+    public async Task The_revert_on_disconnect_switch_sits_under_Display_right_after_the_revert_delay_and_is_off_when_the_file_has_no_value()
+    {
+        var rig = await Connected();
+        Assert.False(rig.W.Api.Config.ContainsKey(RevertOnDisconnect));
+        var display = rig.AllRows().OfType<ExpanderRow>().Single(e => e.HeaderKey == "category.display");
+        var keys = display.Children.Select(r => r.HeaderKey).ToList();
+        int delay = keys.IndexOf("set.dd_config_revert_delay.header");
+        Assert.True(delay >= 0, string.Join(",", keys));
+        var row = Assert.IsType<ToggleRow>(display.Children[delay + 1]);
+        Assert.Equal("set.dd_config_revert_on_disconnect.header", row.HeaderKey);
+        Assert.Equal("set.dd_config_revert_on_disconnect.help", row.HelpKey);
+        Assert.True(row.Enabled.Value);
+        Assert.False(row.Value.Value);   // Sunshine's default is off
+        Assert.False(rig.Module.HasPending.Value);
+    }
+
+    [Fact]
+    public async Task Turning_revert_on_disconnect_on_asks_then_posts_enabled_in_the_whole_map_with_every_other_key_unchanged()
+    {
+        var rig = await Connected();
+        rig.Host.ApprovalService.Answer = true;
+        var before = new Dictionary<string, string>(rig.W.Api.Config);
+        Ui(rig, RevertOnDisconnect).Toggle!.Value = true;
+        Assert.Equal(1, rig.Module.PendingLine.Value.Args![0]);
+
+        var result = await rig.Module.SaveSettingsAsync(CancellationToken.None);
+        Assert.Equal(SaveStatus.Saved, result.Status);
+        Assert.Equal(1, result.Changed);
+        var (effect, detail) = Assert.Single(rig.Host.ApprovalService.Asked);
+        Assert.Equal("effect.save-settings", effect.DescriptionKey);
+        Assert.Contains(RevertOnDisconnect + ": off -> on", rig.Host.Localisation.Resolve(detail!.Value));
+
+        var posted = rig.W.Api.PostedConfig!;
+        Assert.Equal("enabled", posted[RevertOnDisconnect]);
+        Assert.Equal(before.Count + 1, posted.Count);   // the one key added, nothing lost
+        foreach (var (key, value) in before) Assert.Equal(value, posted[key]);
+        Assert.True(rig.W.Api.Calls.IndexOf("restart") > rig.W.Api.Calls.IndexOf("save-config"), string.Join(",", rig.W.Api.Calls));
+    }
+
+    [Theory]
+    [InlineData("enabled")]
+    [InlineData("true")]
+    public async Task Turning_revert_on_disconnect_off_posts_disabled_and_every_other_key_unchanged(string onInFile)
+    {
+        var rig = await Connected(r => r.W.Api.Config[RevertOnDisconnect] = onInFile);
+        Assert.True(Ui(rig, RevertOnDisconnect).Toggle!.Value);
+        rig.Host.ApprovalService.Answer = true;
+        var before = new Dictionary<string, string>(rig.W.Api.Config);
+        Ui(rig, RevertOnDisconnect).Toggle!.Value = false;
+
+        var result = await rig.Module.SaveSettingsAsync(CancellationToken.None);
+        Assert.Equal(SaveStatus.Saved, result.Status);
+        var posted = rig.W.Api.PostedConfig!;
+        Assert.Equal("disabled", posted[RevertOnDisconnect]);
+        Assert.Equal(before.Count, posted.Count);
+        foreach (var (key, value) in before.Where(kv => kv.Key != RevertOnDisconnect)) Assert.Equal(value, posted[key]);
+    }
+
     [Fact]
     public async Task A_save_that_sunshine_refuses_is_reported_and_restarts_nothing()
     {
@@ -529,6 +590,36 @@ public class SettingsSaveTests
         Assert.Equal(SaveStatus.Saved, (await rig.Module.CloseAppAsync(CancellationToken.None)).Status);
         Assert.Contains("restart", rig.W.Api.Calls);
         Assert.Contains("close-app", rig.W.Api.Calls);
+    }
+
+    [Fact]
+    public async Task The_force_close_button_says_the_app_was_closed_not_that_Sunshine_restarted()
+    {
+        var rig = await Connected();
+        rig.Host.ApprovalService.Answer = true;
+        var result = await rig.Find<ButtonRow>("row.close-app.header").InvokeAsync(CancellationToken.None);
+        Assert.True(result.Succeeded);
+        Assert.Equal("close-app.done", result.Message!.Value.Key);
+        var text = rig.Host.Localisation.Resolve(result.Message.Value);
+        Assert.Contains("The running app was closed", text);
+        Assert.DoesNotContain("restarted", text);
+        Assert.NotEqual(rig.Host.Localisation.Resolve(LocalisedText.Of("restart.done")), text);
+        Assert.Contains("close-app", rig.W.Api.Calls);
+        Assert.DoesNotContain("restart", rig.W.Api.Calls);
+    }
+
+    [Fact]
+    public async Task Restart_and_save_keep_their_own_success_texts()
+    {
+        var rig = await Connected();
+        rig.Host.ApprovalService.Answer = true;
+        var restart = await rig.Find<ButtonRow>("row.restart.header").InvokeAsync(CancellationToken.None);
+        Assert.Equal("restart.done", restart.Message!.Value.Key);
+
+        Ui(rig, "upnp").Toggle!.Value = true;
+        var save = await rig.Find<ButtonRow>("row.save-settings.header").InvokeAsync(CancellationToken.None);
+        Assert.Equal("save.done", save.Message!.Value.Key);
+        Assert.Equal("Saved 1 change(s). Sunshine restarted.", rig.Host.Localisation.Resolve(save.Message.Value));
     }
 
     [Fact]
@@ -747,6 +838,19 @@ public class PageTextTests
             Assert.True(en.ContainsKey("module.sunshine." + key), "en: " + key);
             Assert.True(vi.ContainsKey("module.sunshine." + key), "vi: " + key);
         }
+    }
+
+    [Fact]
+    public void The_revert_on_disconnect_setting_and_the_force_close_answer_have_text_in_both_languages()
+    {
+        foreach (var language in new[] { "en", "vi" })
+        {
+            var table = FakeLocalisation.Load(language);
+            foreach (var key in new[] { "set.dd_config_revert_on_disconnect.header", "set.dd_config_revert_on_disconnect.help", "close-app.done" })
+                Assert.False(string.IsNullOrWhiteSpace(table.GetValueOrDefault("module.sunshine." + key)), language + ": " + key);
+        }
+        var en = FakeLocalisation.Load("en");
+        Assert.NotEqual(en["module.sunshine.close-app.done"], en["module.sunshine.restart.done"]);
     }
 
     [Fact]

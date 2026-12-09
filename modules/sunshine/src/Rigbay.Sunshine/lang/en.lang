@@ -174,6 +174,7 @@ module.sunshine.settings.pending = {0} change(s) not saved
 module.sunshine.settings.discarded = The changes were discarded.
 module.sunshine.save.done = Saved {0} change(s). Sunshine restarted.
 module.sunshine.restart.done = Sunshine restarted.
+module.sunshine.close-app.done = The running app was closed. If Sunshine changed the display for the stream, it puts it back now.
 module.sunshine.save.declined = Nothing was changed.
 
 module.sunshine.set.sunshine_name.header = Host name
@@ -225,6 +226,8 @@ module.sunshine.choice.dd_hdr_option.disabled = Do not change
 module.sunshine.choice.dd_hdr_option.auto = Match the client
 module.sunshine.set.dd_config_revert_delay.header = Wait before undoing display changes
 module.sunshine.set.dd_config_revert_delay.help = How long Sunshine waits after a stream ends before it puts the display back, in milliseconds.
+module.sunshine.set.dd_config_revert_on_disconnect.header = Put the display back when the last device disconnects
+module.sunshine.set.dd_config_revert_on_disconnect.help = When on, Sunshine puts the display back as soon as the last device disconnects (after the wait above), not only when the app is quit. The trade-off: a short drop in the connection switches the display back and forth.
 module.sunshine.set.output_name.header = Output display
 module.sunshine.set.output_name.help = Which display to capture. Empty uses the primary display. Sunshine's web page lists the display names.
 

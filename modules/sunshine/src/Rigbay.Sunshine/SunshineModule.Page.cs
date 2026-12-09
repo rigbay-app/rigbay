@@ -173,7 +173,7 @@ public sealed partial class SunshineModule
             var children = uis.Where(u => u.Def.Category == category).Select(SettingRow).ToList();
             rows.Add(new ExpanderRow(headerKey, children) { Enabled = _hasCredentials, IsExpanded = category == CuratedSettings.Display });
         }
-        rows.Add(new ButtonRow("row.save-settings.header", "button.save-settings", async ct => SaveToAction(await SaveSettingsAsync(ct).ConfigureAwait(false)))
+        rows.Add(new ButtonRow("row.save-settings.header", "button.save-settings", async ct => SaveToAction(await SaveSettingsAsync(ct).ConfigureAwait(false), "save.done"))
         {
             DescriptionKey = "row.save-settings.description",
             HelpKey = "row.save-settings.help",
@@ -223,9 +223,10 @@ public sealed partial class SunshineModule
         _ => def.LabelKey(id),
     };
 
-    private ActionResult SaveToAction(SaveResult result) => result.Status switch
+    /// <summary>The button's answer; <paramref name="doneKey"/> is that button's own success text (save, restart and force close each say what they did).</summary>
+    private ActionResult SaveToAction(SaveResult result, string doneKey) => result.Status switch
     {
-        SaveStatus.Saved => ActionResult.Ok(LocalisedText.Of(result.Changed > 0 ? "save.done" : "restart.done", result.Changed)),
+        SaveStatus.Saved => ActionResult.Ok(LocalisedText.Of(doneKey, result.Changed)),
         SaveStatus.NothingToSave => ActionResult.Ok(LocalisedText.Of("settings.no-changes")),
         SaveStatus.Declined => ActionResult.Fail("save.declined"),
         SaveStatus.NoAccess => ActionResult.Fail("err.no-credentials"),
@@ -288,8 +289,8 @@ public sealed partial class SunshineModule
             new ReadingRow("row.clients.header", ClientsMetric) { DescriptionKey = "row.clients.description", Tile = TileHint.Always, Decimals = 0, ChartGroupKey = "chart.streaming" },
             new ReadingRow("row.paired.header", PairedMetric) { DescriptionKey = "row.paired.description", Tile = TileHint.Never, Decimals = 0, ChartGroupKey = "" },
             new ButtonRow("row.web.header", "button.open-web", OpenWebAsync) { DescriptionKey = "row.web.description", Line = _webLine },
-            new ButtonRow("row.restart.header", "button.restart", async ct => SaveToAction(await RestartSunshineAsync(ct).ConfigureAwait(false))) { DescriptionKey = "row.restart.description", Enabled = _hasCredentials },
-            new ButtonRow("row.close-app.header", "button.close-app", async ct => SaveToAction(await CloseAppAsync(ct).ConfigureAwait(false))) { DescriptionKey = "row.close-app.description", Enabled = _hasCredentials },
+            new ButtonRow("row.restart.header", "button.restart", async ct => SaveToAction(await RestartSunshineAsync(ct).ConfigureAwait(false), "restart.done")) { DescriptionKey = "row.restart.description", Enabled = _hasCredentials },
+            new ButtonRow("row.close-app.header", "button.close-app", async ct => SaveToAction(await CloseAppAsync(ct).ConfigureAwait(false), "close-app.done")) { DescriptionKey = "row.close-app.description", Enabled = _hasCredentials },
         };
         return new RowGroup("group.status", rows);
     }

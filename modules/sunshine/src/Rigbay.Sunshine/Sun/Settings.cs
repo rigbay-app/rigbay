@@ -9,7 +9,8 @@ internal sealed record SettingOption(string Id, string Value);
 
 /// <summary>
 /// One setting of the curated page. The key names, the allowed values and the defaults were checked against this version's own configuration page and
-/// source (Sunshine 2026.914: <c>config.html</c>, <c>configs/tabs/*.vue</c> and <c>config.cpp</c>, 2026-12-05). Language keys follow the key: <c>set.&lt;key&gt;.header</c>,
+/// source (Sunshine 2026.914: <c>config.html</c>, <c>configs/tabs/*.vue</c> and <c>config.cpp</c>, 2026-12-05; <c>dd_config_revert_on_disconnect</c> on 2026-12-09 against the installed
+/// <c>assets\web\assets\config-*.js</c> and <c>Checkbox-*.js</c> and <c>config.cpp</c>/<c>stream.cpp</c> at tag v2026.914.233613). Language keys follow the key: <c>set.&lt;key&gt;.header</c>,
 /// <c>set.&lt;key&gt;.help</c> and, for a choice, <c>choice.&lt;key&gt;.&lt;id&gt;</c>.
 /// </summary>
 internal sealed record SettingDef(string Key, string Category, SettingKind Kind, string Default, IReadOnlyList<SettingOption>? Options = null, double Min = 0, double Max = 0, int MaxLength = 0, bool Step1 = true)
@@ -39,6 +40,9 @@ internal static class CuratedSettings
         new("dd_refresh_rate_option", Display, SettingKind.Choice, "auto", Same("disabled", "auto", "manual")),
         new("dd_hdr_option", Display, SettingKind.Choice, "auto", Same("disabled", "auto")),
         new("dd_config_revert_delay", Display, SettingKind.Number, "3000", Min: 0, Max: 60000),
+        // Off by default (config.cpp: a bool that starts false, read with bool_f; the web page's default is "disabled" and its switch writes enabled/disabled).
+        // On: when the last client leaves, Sunshine reverts the display even though the app is still running (stream.cpp, end of a session).
+        new("dd_config_revert_on_disconnect", Display, SettingKind.Toggle, "disabled"),
         new("output_name", Display, SettingKind.Text, "", MaxLength: 200),
 
         new("gamepad", Input, SettingKind.Choice, "auto", Same("auto", "generic", "x360", "xone", "xseries", "ds4", "ds5", "switch")),
