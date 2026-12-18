@@ -191,7 +191,7 @@ if ($Sync) {
     if ($newCommits.Count) {
         $changed = @(& git -C $OutDir diff --name-only $base $split)
         # A normal merge commit: the module's own commits come along with their authors, nothing is rewritten, nothing needs a force-push.
-        & git -C $OutDir merge --no-ff --no-edit -q -m "Sync with Rigbay main: $($newCommits.Count) change(s) of modules/$Folder" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>" $split
+        & git -C $OutDir merge --no-ff --no-edit -q -m "Sync with Rigbay main: $($newCommits.Count) change(s) of modules/$Folder" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" $split
         if ($LASTEXITCODE -ne 0) {
             $conflicts = @(& git -C $OutDir diff --name-only --diff-filter=U)
             & git -C $OutDir merge --abort
@@ -201,7 +201,7 @@ if ($Sync) {
         Update-HostPaths $OutDir
         if (Get-GitOut $OutDir status --porcelain) {
             Invoke-Git $OutDir add -A
-            Invoke-Git $OutDir commit -q -m "Layout: point new references at external/rigbay" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+            Invoke-Git $OutDir commit -q -m "Layout: point new references at external/rigbay" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
         }
         Assert-NoPersonalData $OutDir @($changed | Where-Object { Test-Path (Join-Path $OutDir $_) })
     }
@@ -215,7 +215,7 @@ if ($Sync) {
     if ($oldPin -ne $HostCommit) {
         Invoke-Git $ext checkout -q --detach $HostCommit
         Invoke-Git $OutDir add external/rigbay
-        Invoke-Git $OutDir commit -q -m "Host contract: move the submodule pin from $($oldPin.Substring(0,7)) to $($HostCommit.Substring(0,7)) (Rigbay main)" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+        Invoke-Git $OutDir commit -q -m "Host contract: move the submodule pin from $($oldPin.Substring(0,7)) to $($HostCommit.Substring(0,7)) (Rigbay main)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
         "pin: $($oldPin.Substring(0,7)) -> $($HostCommit.Substring(0,7))"
     } else { "pin: unchanged ($($HostCommit.Substring(0,7)))" }
     # docs/<id> of the host are NOT merged: the copies in docs/ carry hand-made path fixes. List what changed on the host so it can be compared by hand.
@@ -252,7 +252,7 @@ Invoke-Git $OutDir add external/rigbay .gitmodules
 
 Update-HostPaths $OutDir
 Invoke-Git $OutDir add -A
-Invoke-Git $OutDir commit -q -m "Standalone layout: the host contract is the submodule external/rigbay ($($HostCommit.Substring(0,7)))" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+Invoke-Git $OutDir commit -q -m "Standalone layout: the host contract is the submodule external/rigbay ($($HostCommit.Substring(0,7)))" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 # ---- 3. repository files ---------------------------------------------------------------------------------------------------
 Write-Text "$OutDir\.gitignore" ("# build output`nbin/`nobj/`nTestResults/`n*.nupkg`n# editors and local files`n.vs/`n.vscode/`n*.user`n*.log`n")
@@ -295,7 +295,7 @@ jobs:
         run: dotnet test $sln --configuration Release --no-build --nologo
 "@ + $nl)
 Invoke-Git $OutDir add -A
-Invoke-Git $OutDir commit -q -m "CI: build and test on windows-latest (read-only token, actions pinned by SHA)" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+Invoke-Git $OutDir commit -q -m "CI: build and test on windows-latest (read-only token, actions pinned by SHA)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 # ---- 4. README skeleton and docs -------------------------------------------------------------------------------------------
 $bullets = { param($items) if ($items -and @($items).Count) { (@($items) | ForEach-Object { "- ``$_``" }) -join $nl } else { '- nothing' } }
@@ -383,7 +383,7 @@ try {
 # Last check before the commit: nothing of the developer's machine in the new files (the pushed history keeps them forever).
 Assert-NoPersonalData $OutDir
 Invoke-Git $OutDir add -A
-Invoke-Git $OutDir commit -q -m "README skeleton, LICENSE, .gitignore, documentation of the module copied from the host repository" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+Invoke-Git $OutDir commit -q -m "README skeleton, LICENSE, .gitignore, documentation of the module copied from the host repository" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 # ---- 5. optional: prove a fresh clone builds and tests ---------------------------------------------------------------------
 if ($Verify) { Invoke-FreshVerify $OutDir $sln }
