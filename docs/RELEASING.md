@@ -341,3 +341,23 @@ The release itself is [v0.1.0](https://github.com/rigbay-app/rigbay/releases/tag
 - Release: [module-sunshine v0.1.1](https://github.com/rigbay-app/module-sunshine/releases/tag/v0.1.1) (`sunshine-0.1.1.zip`, 122,377 bytes, SHA-256 `cd1340de9b86f3a77eb08f1ecfc467de820307444ab459cc4aaf74ebed8914db`, built from `44b0dac`, 10 files, built twice with the same hash, the downloaded asset identical), pre-release, and registry pull request [#12](https://github.com/rigbay-app/registry/pull/12) (one `versions` object, `declares` equal to 0.1.0's; merged as `39f7e42`). `verify-module-zip registry --expect` passed for all nine modules.
 - **`-Sync` stopped on `README.md` again** (the repository's README is hand-written, as for scenes in 11.11). Merged the split by hand, kept the repository's wording and took the host's new lines. **A conflicted merge committed with `git commit --no-edit` keeps git's `# Conflicts:` lines in the message, after the `Co-Authored-By` line** (without an editor git only trims whitespace). Write the message with `-F` (or `--cleanup=strip`) before pushing; here it was amended before the push. The pin was then moved by hand and `-Sync -Verify` run again (no new commits, pin unchanged, fresh clone 243 tests, 0 warnings).
 - **Host CI on the pin commit (`95bbd31`) was red on one unrelated test**, `Rigbay.Gpu.Tests.DemandTests.A_background_demand_starts_reading_and_its_end_stops_it_again` (a 5 s wait on a real timer); `modules/gpu` was unchanged since the last green run and the merge touched only sunshine and docs. The module's own CI, which builds against the pin, was green, so the release went on. Rerun the host job, or make that test wait on the poll instead of the clock.
+
+### 11.14 Notes from the SU3 run (Game streaming 0.1.2, task SU3, 2026-12-19)
+
+- **The release.**
+  - [module-sunshine v0.1.2](https://github.com/rigbay-app/module-sunshine/releases/tag/v0.1.2): `sunshine-0.1.2.zip`, 161,978 bytes, SHA-256 `f457a99fde86ce113fd4ff420e13532ac9161c8dcd20a490024c6e093d22d8a5`, built from `a146d8b`, 10 files. Pre-release.
+  - It was built twice with the same hash, and the downloaded asset was identical to the packaged file.
+  - Registry pull request [#13](https://github.com/rigbay-app/registry/pull/13) adds one `versions` object. Its `declares` has two more `services` entries than 0.1.1 (the software display device, the Windows display layout), so the app turns the module off once after the update. It was merged as `6a13f3b`.
+  - `verify-module-zip registry --expect` passed for all nine modules, with the real assets.
+- **`-SourceBranch a5c1350`.** This was the merge of the feature branch into `main`, pushed by the coordinator. The pin went from `95bbd31` to `a5c1350`. Host CI on `a5c1350` was green; the GPU `DemandTests` of 11.13 did not fail this time.
+- **`-Sync` stopped on `README.md` for the third time** (the repository's README is hand-written, see 11.11 and 11.13).
+  - A small script resolved the three blocks: it kept the repository's own lines (the notes pointer, the install sentence, the pre-release line) and took the host's new ones.
+  - The merge was committed with `-F` and `--cleanup=strip`, so there are no `# Conflicts:` lines.
+  - The same `-Sync -Verify` command run again found no new commits, moved the pin, and tested a fresh clone: 361 tests, 0 warnings.
+- **Trailer.** The commits `extract-module.ps1` writes said "Claude Sonnet 5.5" in six places. The fix is a separate commit before this run, so the pin commit of this run already carries the right line.
+- **`released` is the UTC date.** `entry.mjs` printed `2026-12-18` because the release was published before midnight UTC. The CHANGELOG and README say `2026-12-19`, the local date. Both are as the procedure says.
+- **A design document came with the split.** It lives in `modules/sunshine/docs/`, inside the split, unlike the host's `docs/<id>`. `docs/VDD-DESIGN.md` names Rigbay's `docs/AGENT.md` and `docs/INSTALL.md`. In the module repository these are under `external/rigbay/docs/`. They were left as they are.
+- **What touched this machine.** `verify-module-zip` ran the module's `Probe`, which is read only, and the state was Off. Nothing was enabled and `Initialize` was not called. No device or display-layout call was made. The owner's installed module and Rigbay were not touched.
+- **Not done:**
+  - the install or update through the Modules page;
+  - the owner's live check of the virtual display rule: the real enable and disable, the detach, the boot path.
