@@ -379,6 +379,7 @@ module.sunshine.vdd.line.device-paused = Đã 3 lần trong 10 phút không bậ
 module.sunshine.vdd.line.not-found = Không thấy màn hình ảo đã chọn. Rigbay không làm gì cho đến khi nó có lại.
 module.sunshine.vdd.line.not-allowed = Thiết bị đã chọn không phải màn hình phần mềm, nên Rigbay không động đến nó.
 module.sunshine.vdd.line.seal-failed = Windows không lưu được sự chấp thuận. Quy tắc vẫn tắt.
+module.sunshine.vdd.line.layout-unknown = Màn hình ảo vẫn được để bật: Windows không cho biết tên của mọi bộ điều hợp màn hình, nên Rigbay không chắc màn hình khác sẽ có hình.
 module.sunshine.vdd.line.no-other-display = Màn hình ảo vẫn được để bật: không có màn hình nào khác đang cắm, tắt nó sẽ không còn hình.
 module.sunshine.vdd.line.enable-failed = Không bật được màn hình ảo: {0}
 module.sunshine.vdd.line.disable-failed = Không tắt được màn hình ảo: {0}

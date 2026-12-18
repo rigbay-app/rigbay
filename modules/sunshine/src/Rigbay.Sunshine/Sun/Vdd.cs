@@ -37,6 +37,8 @@ internal enum DeviceActionStatus
     /// <summary>Windows needs a restart to finish (CR_NEED_RESTART, or the status read back says so).</summary>
     NeedsRestart,
     Failed,
+    /// <summary>Not called: the module is stopping.</summary>
+    Stopping,
 }
 
 /// <summary><see cref="Code"/> is the CONFIGRET (CR_*) Windows gave, 0 when none.</summary>
@@ -178,7 +180,13 @@ internal sealed record LayoutRead(bool Ok, IReadOnlyList<ActivePath> Active, IRe
 
     public bool OnDesktop(string deviceId) => Active.Any(p => VddPolicy.Same(p.AdapterId, deviceId));
 
-    public bool OthersConnected(string deviceId) => Connected.Any(t => !VddPolicy.Same(t.AdapterId, deviceId));
+    public bool OthersConnected(string deviceId) => !HasUnknown && Connected.Any(t => !VddPolicy.Same(t.AdapterId, deviceId));
+
+    /// <summary>
+    /// A path or target on an adapter whose name Windows did not give (GET_ADAPTER_NAME failed, or a path of another form): it might be the device's own,
+    /// so a read with one counts as not fully read: no disable, no detach.
+    /// </summary>
+    public bool HasUnknown => Active.Any(p => string.IsNullOrEmpty(p.AdapterId)) || Connected.Any(t => string.IsNullOrEmpty(t.AdapterId));
 
     /// <summary>The device's paths are the only active ones.</summary>
     public bool OnlyDisplay(string deviceId) => Active.Count > 0 && Active.All(p => VddPolicy.Same(p.AdapterId, deviceId));
@@ -212,7 +220,7 @@ internal static class LayoutPlanner
 {
     public static (DetachVerdict Verdict, LayoutPlan? Plan) Detach(LayoutRead read, string deviceId)
     {
-        if (!read.Ok) return (DetachVerdict.Unreadable, null);
+        if (!read.Ok || read.HasUnknown) return (DetachVerdict.Unreadable, null);   // an unnamed adapter might be the device's own: never counted as another display
         if (!read.OnDesktop(deviceId)) return (DetachVerdict.NotOnDesktop, null);
         var keep = read.Active.Where(p => !VddPolicy.Same(p.AdapterId, deviceId)).ToList();
         if (keep.Count == 0) return (DetachVerdict.OnlyDisplay, null);

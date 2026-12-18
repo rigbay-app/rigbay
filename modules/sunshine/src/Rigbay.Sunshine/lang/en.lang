@@ -379,6 +379,7 @@ module.sunshine.vdd.line.device-paused = The virtual display could not be turned
 module.sunshine.vdd.line.not-found = The chosen virtual display is not present. Rigbay does nothing until it is back.
 module.sunshine.vdd.line.not-allowed = The chosen device is not a software display device, so Rigbay does not touch it.
 module.sunshine.vdd.line.seal-failed = Windows could not store the approval. The rule stays off.
+module.sunshine.vdd.line.layout-unknown = The virtual display was left on: Windows did not name every display adapter, so Rigbay cannot be sure another display would show a picture.
 module.sunshine.vdd.line.no-other-display = The virtual display was left on: no other display is connected, and turning it off would leave no picture.
 module.sunshine.vdd.line.enable-failed = The virtual display could not be turned on: {0}
 module.sunshine.vdd.line.disable-failed = The virtual display could not be turned off: {0}

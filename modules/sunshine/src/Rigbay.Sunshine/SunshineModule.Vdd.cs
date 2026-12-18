@@ -31,6 +31,9 @@ public sealed partial class SunshineModule
     internal static readonly TimeSpan DefaultRevertDelay = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartWait = TimeSpan.FromSeconds(10), StartStep = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan SameBootSlack = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan NativeCallWait = TimeSpan.FromSeconds(15);
+    /// <summary>What a layout call answers when it was not made because the module is stopping.</summary>
+    private const int NotRunCode = -2;
     private static readonly HardwareEffect VddRuleEffect = new("effect.vdd-rule") { Kind = EffectKind.SystemSetting };
 
     private readonly ObservableValue<string> _vddChoice = new(NoDevice);
@@ -46,13 +49,17 @@ public sealed partial class SunshineModule
     private readonly AttemptWindow _detachAttempts = new();
     private readonly AttemptWindow _deviceFailures = new();
     private readonly object _vddTimerGate = new();
+    /// <summary>Held around every device and layout call (and the record of its result): Shutdown waits for it, so no call is in flight once it returns.</summary>
+    private readonly object _vddCallLock = new();
     private IReadOnlyList<DisplayDevice> _vddDevices = Array.Empty<DisplayDevice>();
     private DisplayDevice? _vddDevice;
     private bool _vddOnDesktop;
     private VddBlock _vddBlock;
     private LocalisedText _vddProblem;
     private volatile bool _restartRequired;
-    private volatile bool _vddApproving;
+    private int _vddApprovals;     // questions about the rule that are open
+    private int _vddGeneration;    // +1 at every change of the switch or the choice by the owner: an answer to an older question counts for nothing
+    private string? _refusedDisable;   // why the last disable was refused, logged once until it changes
     private string? _approvedKey;
     private bool _approvedValue;
     private DateTimeOffset _moduleStartedAt, _sunshineStartedAt, _lastStreamEnd, _vddEnabledAt;
@@ -75,7 +82,8 @@ public sealed partial class SunshineModule
         _hold.Forget();
         _detachAttempts.Reset();
         _deviceFailures.Reset();
-        _restartRequired = false;
+        _restartRequired = SameBoot(_settings.VddRestartBoot);   // Windows said "restart required" in this session: nothing more until it restarts
+        _refusedDisable = null;
         _vddProblem = default;
         _approvedKey = null;
 
@@ -94,17 +102,26 @@ public sealed partial class SunshineModule
         RefreshVddTexts();
     }
 
-    /// <summary>Called by <see cref="Shutdown"/>: stops listening. The device and the layout stay as they are.</summary>
+    /// <summary>
+    /// Called by <see cref="Shutdown"/> after <c>_stopping</c> is set: stops listening, and returns only when no device or layout call is running. The device
+    /// and the layout stay as they are. Every call checks <c>_stopping</c> inside <see cref="_vddCallLock"/> right before it is made, so none starts after
+    /// this; waiting for the lock lets one that already started finish (a cfgmgr32 or SetDisplayConfig call takes seconds at most). The window and the timer
+    /// are made and dropped under <see cref="_vddTimerGate"/> with the same check, so none is made after this.
+    /// </summary>
     private void ShutdownVdd()
     {
         _vddChoice.Changed -= OnVddChoiceChanged;
         _vddFollow.Changed -= OnVddFollowChanged;
-        StopDisplayEvents();
+        IDisplayEvents? events;
         lock (_vddTimerGate)
         {
+            events = TakeDisplayEvents();
             _vddTimer?.Dispose();
             _vddTimer = null;
         }
+        DisposeDisplayEvents(events);
+        if (Monitor.TryEnter(_vddCallLock, NativeCallWait)) Monitor.Exit(_vddCallLock);
+        else LogUnexpected("vdd stop", new TimeoutException("a device or display call was still running"));
     }
 
     // ------------------------------------------------------------------ approval
@@ -140,52 +157,68 @@ public sealed partial class SunshineModule
         return follow && !IsVddApproved();
     }
 
+    private bool VddApproving => Volatile.Read(ref _vddApprovals) > 0;
+
     private void OnVddFollowChanged()
     {
         if (_ownChange || _stopping) return;
         bool wanted = _vddFollow.Value;
         var host = _host;
         if (host is null) return;
-        if (wanted) _vddApproving = true;   // at once: a poll in between must not put the switch back before the question is asked
+        int generation = Interlocked.Increment(ref _vddGeneration);   // at once, on the owner's thread: an open question about the rule is now stale
+        if (wanted) Interlocked.Increment(ref _vddApprovals);         // at once: a poll in between must not put the switch back before the question is asked
         Track(Task.Run(async () =>
         {
             try
             {
-                if (wanted) await ApproveVddAsync(host).ConfigureAwait(false);
+                if (wanted) await ApproveVddAsync(host, generation).ConfigureAwait(false);
                 else
                 {
                     await _vddGate.WaitAsync(host.StopToken).ConfigureAwait(false);
-                    try { await EndVddApprovalAsync(host, ChosenDevice(), "the switch was turned off").ConfigureAwait(false); }
+                    try { await EndVddApprovalAsync(host, "the switch was turned off").ConfigureAwait(false); }
                     finally { _vddGate.Release(); }
                 }
             }
             catch (OperationCanceledException) { }
             catch (Exception e) { LogUnexpected("virtual display switch", e); }
-            finally { try { RefreshVddTexts(); } catch (Exception) { } }
+            finally
+            {
+                if (wanted) Interlocked.Decrement(ref _vddApprovals);
+                try { RefreshVddTexts(); } catch (Exception) { }
+            }
         }));
     }
 
-    /// <summary>The owner turned the rule on: ask once with the exact device and the three actions; on yes seal the rule text and act on the next check.</summary>
-    private async Task ApproveVddAsync(IHostServices host)
+    /// <summary>
+    /// The owner turned the rule on: ask once with the exact device and the three actions; on yes seal the rule text and act on the next check. The answer
+    /// counts only if, when it comes, nothing changed: same <paramref name="generation"/> (the switch was not turned off, no other device was chosen) and the
+    /// same device. That check and the save run under <see cref="_vddGate"/>, as ending the rule does, so they cannot interleave.
+    /// </summary>
+    private async Task ApproveVddAsync(IHostServices host, int generation)
     {
-        _vddApproving = true;
+        var id = ChosenDevice();
+        if (id is null) { SetOwn(_vddFollow, false); return; }
+        var device = SafeFind(id);
+        if (!VddPolicy.Allows(device))
+        {
+            SetOwn(_vddFollow, false);
+            _vddProblem = LocalisedText.Of(device is null ? "vdd.line.not-found" : "vdd.line.not-allowed");
+            host.Log.Warn("vdd: " + id + " cannot be approved: " + (device is null ? "it is not present." : "it is not a software display device (allow-list)."));
+            return;
+        }
+        var detail = LocalisedText.Of("detail.vdd-rule", device!.Name, device.InstanceId);
+        bool yes = await host.Approval.ConfirmAsync(VddRuleEffect, detail, host.StopToken).ConfigureAwait(false);
+        await _vddGate.WaitAsync(host.StopToken).ConfigureAwait(false);
         try
         {
-            var id = ChosenDevice();
-            if (id is null) { SetOwn(_vddFollow, false); return; }
-            var device = SafeFind(id);
-            if (!VddPolicy.Allows(device))
+            if (generation != Volatile.Read(ref _vddGeneration) || _stopping)
             {
-                SetOwn(_vddFollow, false);
-                _vddProblem = LocalisedText.Of(device is null ? "vdd.line.not-found" : "vdd.line.not-allowed");
-                host.Log.Warn("vdd: " + id + " cannot be approved: " + (device is null ? "it is not present." : "it is not a software display device (allow-list)."));
+                // The switch was turned off (or on again: a newer question is open) or another device was chosen while this one was open.
+                host.Log.Info("vdd: the answer about " + id + " came after the switch or the choice changed; it counts for nothing.");
                 return;
             }
-            var detail = LocalisedText.Of("detail.vdd-rule", device!.Name, device.InstanceId);
-            bool yes = await host.Approval.ConfirmAsync(VddRuleEffect, detail, host.StopToken).ConfigureAwait(false);
             if (!yes || !VddPolicy.Same(ChosenDevice(), id))
             {
-                // No, no answer, or another device was chosen while the question was open: the answer counts for nothing.
                 SetOwn(_vddFollow, false);
                 host.Log.Info("vdd: the rule for " + id + " was not approved; nothing changes.");
                 return;
@@ -208,19 +241,20 @@ public sealed partial class SunshineModule
             SaveSettings();
             _detachAttempts.Reset();
             _deviceFailures.Reset();
+            _refusedDisable = null;
             _vddProblem = default;
             host.Log.Info("vdd: rule approved for " + id + " (" + VddRule.Version + "): enable before Sunshine starts, disable after it stops, take it off the desktop while nobody streams.");
-            host.RequestPageRefresh();   // the on/off question now says what happens to the virtual display
-            RequestVddCheck(TimeSpan.Zero);
         }
-        finally { _vddApproving = false; }
+        finally { _vddGate.Release(); }
+        host.RequestPageRefresh();   // the on/off question now says what happens to the virtual display
+        RequestVddCheck(TimeSpan.Zero);
     }
 
     /// <summary>
     /// The approval ends (switch off, None or another device chosen). Its last act: the device the rule disabled in this Windows session is enabled again
     /// (its state at rest). A device that is enabled, or that the rule did not disable, is left alone. The caller holds <see cref="_vddGate"/>.
     /// </summary>
-    private async Task EndVddApprovalAsync(IHostServices host, string? oldDevice, string why)
+    private async Task EndVddApprovalAsync(IHostServices host, string why)
     {
         bool was;
         lock (_settingsGate)
@@ -234,23 +268,29 @@ public sealed partial class SunshineModule
         StopDisplayEvents();
         _detachAttempts.Reset();
         _deviceFailures.Reset();
+        _refusedDisable = null;
         _vddProblem = default;
         if (was) host.Log.Info("vdd: the rule ended (" + why + ").");
-        if (oldDevice is not null) await GiveBackDeviceAsync(host, oldDevice).ConfigureAwait(false);
+        await GiveBackDeviceAsync(host).ConfigureAwait(false);
         host.RequestPageRefresh();
     }
 
-    private async Task GiveBackDeviceAsync(IHostServices host, string id)
+    /// <summary>
+    /// Enables the device the record names (<c>VddDisabledDevice</c>, disabled by the rule in the Windows session <c>VddDisabledBoot</c>), and nothing else.
+    /// A device that is gone keeps its record (it may come back in this session); one that is enabled already, or a record of another session, is forgotten.
+    /// </summary>
+    private async Task GiveBackDeviceAsync(IHostServices host)
     {
         long disabledBoot;
-        lock (_settingsGate) disabledBoot = _settings.VddDisabledBoot;
-        if (disabledBoot == 0) return;
-        if (!SameBoot(disabledBoot)) { ClearDisabledBoot(); return; }   // Windows restarted since: the disable did not survive it
+        string id;
+        lock (_settingsGate) { disabledBoot = _settings.VddDisabledBoot; id = _settings.VddDisabledDevice; }
+        if (disabledBoot == 0 && id.Length == 0) return;
+        if (disabledBoot == 0 || !VddPolicy.IdAllowed(id) || !SameBoot(disabledBoot)) { ClearDisabledRecord(); return; }   // Windows restarted since: the disable did not survive it
         var device = SafeFind(id);
+        if (device is null) { host.Log.Info("vdd: " + id + " was disabled by the rule but is not present now; it is given back if it returns in this Windows session."); return; }
         if (!VddPolicy.Allows(device)) return;
-        if (device!.State != DeviceState.Disabled) { ClearDisabledBoot(); return; }
-        var result = await EnableDeviceAsync(host, id, "the rule ended; it was disabled by the rule").ConfigureAwait(false);
-        if (result.Ok) ClearDisabledBoot();
+        if (device.State != DeviceState.Disabled) { ClearDisabledRecord(id); return; }
+        await EnableDeviceAsync(host, id, "the rule ended; it was disabled by the rule").ConfigureAwait(false);   // a done enable forgets the record
     }
 
     private void OnVddChoiceChanged()
@@ -259,6 +299,7 @@ public sealed partial class SunshineModule
         var chosen = _vddChoice.Value;
         var host = _host;
         if (host is null) return;
+        Interlocked.Increment(ref _vddGeneration);   // at once: an open question about the rule is now stale
         Track(Task.Run(async () =>
         {
             try
@@ -269,7 +310,7 @@ public sealed partial class SunshineModule
                 {
                     var old = ChosenDevice();
                     if (VddPolicy.Same(old, next)) return;
-                    await EndVddApprovalAsync(host, old, "another virtual display was chosen").ConfigureAwait(false);
+                    await EndVddApprovalAsync(host, "another virtual display was chosen").ConfigureAwait(false);
                     lock (_settingsGate) _settings.VddDevice = next;
                     SaveSettings();
                     _vddFollowEnabled.Value = next.Length > 0;
@@ -310,18 +351,24 @@ public sealed partial class SunshineModule
             return;
         }
 
-        bool approved = IsVddApproved() && !_vddApproving;
-        if (!act || !approved)
+        if (!act)
         {
-            if (!approved) StopDisplayEvents();
             ReadDeviceAndLayout(id);
             RefreshVddTexts();
             return;
         }
 
-        if (!await _vddGate.WaitAsync(0).ConfigureAwait(false)) { RefreshVddTexts(); return; }   // an on/off change runs and does the device itself
+        if (!await _vddGate.WaitAsync(0).ConfigureAwait(false)) { RefreshVddTexts(); return; }   // an on/off change or the end of the rule runs and does the device itself
         try
         {
+            // The approval and the choice are read inside the gate: ending the rule and choosing another device hold it too, so neither changes from here on.
+            id = ChosenDevice();
+            if (id is null || !IsVddApproved() || VddApproving || _stopping)
+            {
+                StopDisplayEvents();
+                if (id is not null) ReadDeviceAndLayout(id);
+                return;
+            }
             if (_service?.Busy == true) { ReadDeviceAndLayout(id); return; }
             await ReconcileDeviceAsync(host, id, snapshot).ConfigureAwait(false);
             if (snapshot.State == ServiceState.Running) EnsureDisplayEvents(host); else StopDisplayEvents();
@@ -362,16 +409,14 @@ public sealed partial class SunshineModule
         if (device!.State == DeviceState.NeedsRestart) { RestartRequired(host, id); return; }
         if (_tracker.Streaming) return;
 
-        if (snapshot.State == ServiceState.Running && device.State == DeviceState.Disabled)
+        if (snapshot.State == ServiceState.Running)
         {
-            host.Log.Info("vdd: Sunshine runs and " + id + " is disabled (Sunshine was started outside Rigbay or before it).");
-            await EnableDeviceAsync(host, id, "Sunshine runs").ConfigureAwait(false);
+            _refusedDisable = null;
+            if (device.State == DeviceState.Disabled)
+                await EnableDeviceAsync(host, id, "Sunshine runs: it was started outside Rigbay or before it").ConfigureAwait(false);
         }
         else if (snapshot.State == ServiceState.Stopped && device.State == DeviceState.Started)
-        {
-            host.Log.Info("vdd: Sunshine is off and " + id + " is enabled (Sunshine was stopped outside Rigbay, or the rule was just approved).");
-            await DisableDeviceAsync(host, id, "Sunshine is off").ConfigureAwait(false);
-        }
+            await DisableDeviceAsync(host, id, "Sunshine is off: it was stopped outside Rigbay, or the rule was just approved").ConfigureAwait(false);
         _vddDevice = SafeFind(id);
     }
 
@@ -389,14 +434,17 @@ public sealed partial class SunshineModule
         if (before!.State == DeviceState.Started) return new DeviceActionResult(DeviceActionStatus.AlreadyThere);
         if (_restartRequired || before.State == DeviceState.NeedsRestart) { RestartRequired(host, id); return new DeviceActionResult(DeviceActionStatus.NeedsRestart); }
 
-        var result = SafeDeviceCall(() => _deps!.Devices.Enable(id));
+        // Windows accepted the enable: the rule's record of a disable of this device is over (inside the call lock, so Shutdown cannot cut it off).
+        var result = SafeDeviceCall(() => _deps!.Devices.Enable(id), done: () => ClearDisabledRecord(id));
+        bool waited = true;
         if (result.Status == DeviceActionStatus.Done)
         {
-            var state = await WaitForStateAsync(id, DeviceState.Started, host.StopToken).ConfigureAwait(false);
+            var (state, cancelled) = await WaitForStateAsync(id, DeviceState.Started, host.StopToken).ConfigureAwait(false);
+            waited = !cancelled;
             if (state == DeviceState.NeedsRestart) result = new DeviceActionResult(DeviceActionStatus.NeedsRestart);
-            else if (state != DeviceState.Started) result = new DeviceActionResult(DeviceActionStatus.Failed);
+            else if (!cancelled && state != DeviceState.Started) result = new DeviceActionResult(DeviceActionStatus.Failed);
         }
-        return AfterDeviceCall(host, id, enable: true, why, result);
+        return AfterDeviceCall(host, id, enable: true, waited ? why : why + "; not waited for, Rigbay is stopping", result);
     }
 
     /// <summary>
@@ -413,33 +461,45 @@ public sealed partial class SunshineModule
         if (before!.State == DeviceState.Disabled) return new DeviceActionResult(DeviceActionStatus.AlreadyThere);
         if (_restartRequired || before.State == DeviceState.NeedsRestart) { RestartRequired(host, id); return new DeviceActionResult(DeviceActionStatus.NeedsRestart); }
 
+        // Another display must be connected, and every adapter must be known: one Windows did not name might be this device's own (never no picture).
         var layout = SafeLayout();
         if (!layout.Ok || !layout.OthersConnected(id))
         {
-            _vddProblem = LocalisedText.Of("vdd.line.no-other-display");
-            host.Log.Warn("vdd: " + id + " was not disabled: " + (layout.Ok ? "no other display is connected" : "the display configuration could not be read") + " (it would leave no picture).");
+            bool unknown = !layout.Ok || layout.HasUnknown;
+            var reason = unknown ? "the display configuration could not be read fully" : "no other display is connected";
+            _vddProblem = LocalisedText.Of(unknown ? "vdd.line.layout-unknown" : "vdd.line.no-other-display");
+            if (_refusedDisable != reason)
+            {
+                _refusedDisable = reason;   // said once; the next polls keep refusing quietly until the reason changes
+                host.Log.Warn("vdd: " + id + " was not disabled (" + why + "): " + reason + " (it could leave no picture). It stays enabled.");
+            }
             return new DeviceActionResult(DeviceActionStatus.Refused);
         }
+        _refusedDisable = null;
         if (layout.OnlyDisplay(id)) host.Log.Info("vdd: " + id + " is the only active display; after the disable Windows lights the connected monitors with their saved layout.");
 
-        var result = SafeDeviceCall(() => _deps!.Devices.Disable(id));
+        // Windows accepted the disable: record it at once, inside the call lock, so the end of the rule gives this device back even if Rigbay stops while it waits.
+        var result = SafeDeviceCall(() => _deps!.Devices.Disable(id), done: () => RecordDisabled(id));
+        bool waited = true;
         if (result.Status == DeviceActionStatus.Done)
         {
-            var state = await WaitForStateAsync(id, DeviceState.Disabled, host.StopToken).ConfigureAwait(false);
+            var (state, cancelled) = await WaitForStateAsync(id, DeviceState.Disabled, host.StopToken).ConfigureAwait(false);
+            waited = !cancelled;
             if (state == DeviceState.NeedsRestart) result = new DeviceActionResult(DeviceActionStatus.NeedsRestart);
-            else if (state != DeviceState.Disabled) result = new DeviceActionResult(DeviceActionStatus.Failed);
+            else if (!cancelled && state != DeviceState.Disabled) result = new DeviceActionResult(DeviceActionStatus.Failed);
         }
-        return AfterDeviceCall(host, id, enable: false, why, result);
+        return AfterDeviceCall(host, id, enable: false, waited ? why : why + "; not waited for, Rigbay is stopping", result);
     }
 
-    private async Task<DeviceState?> WaitForStateAsync(string id, DeviceState wanted, CancellationToken ct)
+    /// <summary>Waits up to 10 s for the state; a stop of Rigbay ends the wait early (<c>Cancelled</c>) without losing what was done.</summary>
+    private async Task<(DeviceState? State, bool Cancelled)> WaitForStateAsync(string id, DeviceState wanted, CancellationToken ct)
     {
-        DeviceState? state = null;
         for (var waited = TimeSpan.Zero; ; waited += StartStep)
         {
-            state = SafeFind(id)?.State;
-            if (state == wanted || state == DeviceState.NeedsRestart || waited >= StartWait) return state;
-            await _deps!.Clock.Delay(StartStep, ct).ConfigureAwait(false);
+            var state = SafeFind(id)?.State;
+            if (state == wanted || state == DeviceState.NeedsRestart || waited >= StartWait) return (state, false);
+            try { await _deps!.Clock.Delay(StartStep, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return (SafeFind(id)?.State, true); }
         }
     }
 
@@ -451,14 +511,12 @@ public sealed partial class SunshineModule
             case DeviceActionStatus.Done:
                 host.Log.Info("vdd: " + verb + " " + id + " (" + why + ").");
                 _vddProblem = default;
-                if (enable) { _vddEnabledAt = _deps!.Clock.Now; ClearDisabledBoot(); }
-                else
-                {
-                    lock (_settingsGate) _settings.VddDisabledBoot = _deps!.BootTime().UtcTicks;
-                    SaveSettings();
-                }
+                if (enable) _vddEnabledAt = _deps!.Clock.Now;
                 break;
             case DeviceActionStatus.AlreadyThere:
+                break;
+            case DeviceActionStatus.Stopping:
+                host.Log.Info("vdd: " + id + " was not " + verb + " (" + why + "): Rigbay is stopping.");
                 break;
             case DeviceActionStatus.NeedsRestart:
                 RestartRequired(host, id);
@@ -480,6 +538,8 @@ public sealed partial class SunshineModule
     {
         if (_restartRequired) return;
         _restartRequired = true;
+        lock (_settingsGate) _settings.VddRestartBoot = _deps!.BootTime().UtcTicks;   // kept for this Windows session: a Rigbay restart does not try (or tell) again
+        SaveSettings();
         host.Log.Warn("vdd: Windows needs a restart before " + id + " can change. Rigbay does nothing more with it until Windows restarts.");
         Notify(host, ToastKind.Warning, "toast.vdd-restart");
     }
@@ -499,11 +559,32 @@ public sealed partial class SunshineModule
 
     private bool SameBoot(long ticks) => ticks != 0 && (_deps!.BootTime() - new DateTimeOffset(ticks, TimeSpan.Zero)).Duration() < SameBootSlack;
 
-    private void ClearDisabledBoot()
+    /// <summary>The rule disabled <paramref name="id"/> in this Windows session: remember which device and when, so only that one is given back.</summary>
+    private void RecordDisabled(string id)
     {
-        bool had;
-        lock (_settingsGate) { had = _settings.VddDisabledBoot != 0; _settings.VddDisabledBoot = 0; }
-        if (had) SaveSettings();
+        lock (_settingsGate)
+        {
+            _settings.VddDisabledBoot = _deps!.BootTime().UtcTicks;
+            _settings.VddDisabledDevice = id;
+        }
+        SaveSettings();
+    }
+
+    /// <summary>Forgets the record; with <paramref name="id"/>, only when the record is about that device.</summary>
+    private void ClearDisabledRecord(string? id = null)
+    {
+        bool cleared = false;
+        lock (_settingsGate)
+        {
+            bool has = _settings.VddDisabledBoot != 0 || _settings.VddDisabledDevice.Length > 0;
+            if (has && (id is null || VddPolicy.Same(_settings.VddDisabledDevice, id)))
+            {
+                _settings.VddDisabledBoot = 0;
+                _settings.VddDisabledDevice = "";
+                cleared = true;
+            }
+        }
+        if (cleared) SaveSettings();
     }
 
     // ------------------------------------------------------------------ off the desktop
@@ -542,6 +623,11 @@ public sealed partial class SunshineModule
 
         int validated = SafeLayoutCall(() => _deps!.Layout.Validate(fresh, plan));
         int applied = validated == 0 ? SafeLayoutCall(() => _deps!.Layout.Apply(fresh, plan)) : -1;
+        if (validated == NotRunCode || applied == NotRunCode)
+        {
+            host.Log.Info("vdd: " + id + " was not taken off the desktop: Rigbay is stopping.");
+            return;
+        }
         bool paused = _detachAttempts.Add(_deps!.Clock.Now);
         var after = SafeLayout();
         _vddOnDesktop = after.Ok && after.OnDesktop(id);
@@ -596,43 +682,67 @@ public sealed partial class SunshineModule
 
     // ------------------------------------------------------------------ display changes and the check timer
 
+    /// <summary>Makes the listener under <see cref="_vddTimerGate"/>, never once <c>_stopping</c> is set (Shutdown drops it under the same lock).</summary>
     private void EnsureDisplayEvents(IHostServices host)
     {
-        if (_displayEvents is not null || _stopping) return;
-        try
+        lock (_vddTimerGate)
         {
-            var events = _deps!.DisplayEvents();
-            events.Changed += OnDisplayChanged;
-            _displayEvents = events;
+            if (_displayEvents is not null || _stopping) return;
+            try
+            {
+                var events = _deps!.DisplayEvents();
+                events.Changed += OnDisplayChanged;
+                _displayEvents = events;
+            }
+            catch (Exception e) { host.Log.Warn("vdd: display changes cannot be heard (" + e.GetType().Name + "); the poll checks instead."); }
         }
-        catch (Exception e) { host.Log.Warn("vdd: display changes cannot be heard (" + e.GetType().Name + "); the poll checks instead."); }
     }
 
     private void StopDisplayEvents()
     {
+        IDisplayEvents? events;
+        lock (_vddTimerGate) events = TakeDisplayEvents();
+        DisposeDisplayEvents(events);
+    }
+
+    /// <summary>The caller holds <see cref="_vddTimerGate"/>. The window is disposed outside it: its thread may be raising a change that takes the lock.</summary>
+    private IDisplayEvents? TakeDisplayEvents()
+    {
         var events = _displayEvents;
         _displayEvents = null;
+        if (events is not null) events.Changed -= OnDisplayChanged;
+        return events;
+    }
+
+    private static void DisposeDisplayEvents(IDisplayEvents? events)
+    {
         if (events is null) return;
-        events.Changed -= OnDisplayChanged;
         try { events.Dispose(); } catch (Exception) { }
     }
 
     /// <summary>Windows changed the display settings: look again once they have settled (several changes in a row are one check).</summary>
     private void OnDisplayChanged() => RequestVddCheck(DisplayDebounce);
 
-    /// <summary>Asks for one poll after <paramref name="due"/>; a newer request replaces an older one (the debounce).</summary>
-    private void RequestVddCheck(TimeSpan due)
+    /// <summary>
+    /// Asks for one poll after <paramref name="due"/>; a newer request replaces an older one (the debounce). Under <see cref="_vddTimerGate"/> with the
+    /// <c>_stopping</c> check, so no timer is made after Shutdown dropped it.
+    /// </summary>
+    internal void RequestVddCheck(TimeSpan due)
     {
-        Interlocked.Increment(ref VddCheckRequests);
-        if (_stopping || _deps is not { AutoPoll: true }) return;
         if (due < TimeSpan.FromMilliseconds(200)) due = TimeSpan.FromMilliseconds(200);
         if (due > TimeSpan.FromMinutes(5)) due = TimeSpan.FromMinutes(5);
         lock (_vddTimerGate)
         {
+            if (_stopping) return;
+            VddCheckRequests++;
+            if (_deps is not { AutoPoll: true }) return;
             _vddTimer ??= new Timer(_ => VddTimerTick(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _vddTimer.Change(due, Timeout.InfiniteTimeSpan);
         }
     }
+
+    /// <summary>Tests: whether a check timer exists.</summary>
+    internal bool VddTimerArmed { get { lock (_vddTimerGate) return _vddTimer is not null; } }
 
     private void VddTimerTick()
     {
@@ -650,7 +760,7 @@ public sealed partial class SunshineModule
         var id = ChosenDevice();
         bool approved = IsVddApproved();
         _vddFollowEnabled.Value = id is not null;
-        if (!_vddApproving && !_ownChange) SetOwn(_vddFollow, approved);
+        if (!VddApproving && !_ownChange) SetOwn(_vddFollow, approved);
         var stateKey = DeviceStateKey(id, out var stateArgs);
         _vddNow.Value = stateArgs is null ? loc.T(stateKey) : loc.F(stateKey, stateArgs);
 
@@ -723,15 +833,35 @@ public sealed partial class SunshineModule
         catch (Exception e) { LogUnexpected("display read", e); return LayoutRead.Failed; }
     }
 
-    private DeviceActionResult SafeDeviceCall(Func<DeviceActionResult> call)
+    /// <summary>
+    /// The one way a device is enabled or disabled: inside <see cref="_vddCallLock"/>, never once <c>_stopping</c> is set, and <paramref name="done"/>
+    /// (the record of a change Windows accepted) inside the same lock, so Shutdown never returns between the call and its record.
+    /// </summary>
+    private DeviceActionResult SafeDeviceCall(Func<DeviceActionResult> call, Action? done = null)
     {
-        try { return call(); }
-        catch (Exception e) { LogUnexpected("device change", e); return new DeviceActionResult(DeviceActionStatus.Failed); }
+        lock (_vddCallLock)
+        {
+            if (_stopping) return new DeviceActionResult(DeviceActionStatus.Stopping);
+            DeviceActionResult result;
+            try { result = call(); }
+            catch (Exception e) { LogUnexpected("device change", e); return new DeviceActionResult(DeviceActionStatus.Failed); }
+            if (result.Status == DeviceActionStatus.Done && done is not null)
+            {
+                try { done(); }
+                catch (Exception e) { LogUnexpected("device record", e); }
+            }
+            return result;
+        }
     }
 
+    /// <summary>The one way the layout is validated or applied: inside <see cref="_vddCallLock"/>, never once <c>_stopping</c> is set.</summary>
     private int SafeLayoutCall(Func<int> call)
     {
-        try { return call(); }
-        catch (Exception e) { LogUnexpected("display change", e); return -1; }
+        lock (_vddCallLock)
+        {
+            if (_stopping) return NotRunCode;
+            try { return call(); }
+            catch (Exception e) { LogUnexpected("display change", e); return -1; }
+        }
     }
 }

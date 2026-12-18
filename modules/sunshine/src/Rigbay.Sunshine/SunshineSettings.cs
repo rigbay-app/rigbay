@@ -20,4 +20,10 @@ public sealed class SunshineSettings
 
     /// <summary>When the rule disabled the device: the start time of that Windows session (UTC ticks), so the device is enabled again when the rule ends. 0 = it did not.</summary>
     public long VddDisabledBoot { get; set; }
+
+    /// <summary>The device the rule disabled (with <see cref="VddDisabledBoot"/>): only this one is ever enabled again when the rule ends.</summary>
+    public string VddDisabledDevice { get; set; } = "";
+
+    /// <summary>Windows answered "restart required" in the Windows session that started at this time (UTC ticks): nothing more is tried until it restarts. 0 = no.</summary>
+    public long VddRestartBoot { get; set; }
 }

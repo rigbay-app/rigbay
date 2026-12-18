@@ -11,8 +11,10 @@ Needs Rigbay 0.1.5 or newer, like 0.1.1 (host API unchanged, `hostApi` `>=0.1.4 
   This stops Windows from extending the desktop to the virtual display when a lid is opened or a monitor is plugged in.
 - It never acts during a stream, while Sunshine's log shows that Sunshine still holds the display settings of a stream, when it cannot tell (a log level that hides streams, a log without Sunshine's first line), when the
   virtual display is the only or the main display, or before Sunshine's revert delay (`dd_config_revert_delay`) plus 10 s after the last stream, Sunshine's start or its own enable, and not in Rigbay's first 30 s.
-  It disables the device only when another display is connected. Three attempts in 10 minutes pause it (one notification); a "restart required" answer from Windows stops it until Windows restarts.
-- Turning the rule off, choosing None or choosing another device ends the approval and enables the old device again if the rule disabled it in this Windows session. The disable does not survive a restart of Windows.
+  It disables the device only when another display is connected and Windows names the graphics adapter of every display. Three attempts in 10 minutes pause it (one notification); a "restart required" answer
+  from Windows stops it until Windows restarts, also across a restart of Rigbay.
+- Turning the rule off, choosing None or choosing another device ends the approval and enables the device again if the rule disabled it in this Windows session (the settings name the device; no other is
+  enabled). The disable does not survive a restart of Windows. An answer to a question that comes after the rule ended or the choice changed does not touch the device.
 - The on/off question names the virtual display while the rule is on; `rigbay sunshine status` shows the device, its state and the rule.
 - The manifest declares two more changes (the software display device, the Windows display layout), so the update turns the module off once: turn it on again to accept them. The rule starts off.
 

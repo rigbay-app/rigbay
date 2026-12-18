@@ -82,9 +82,20 @@ public sealed partial class SunshineModule
             }
         }
 
-        if (vdd is not null) await _vddGate.WaitAsync(ct).ConfigureAwait(false);
-        try { return await ChangeServiceAsync(host, service, wanted, origin, vdd, streamingNow, ct).ConfigureAwait(false); }
-        finally { if (vdd is not null) _vddGate.Release(); }
+        bool gated = vdd is not null;
+        if (gated) await _vddGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // The question may have been open for minutes: inside the gate (ending the rule and choosing another device hold it too) the rule must still be
+            // approved for the same device, or the device is left alone.
+            if (vdd is not null && (!IsVddApproved() || !VddPolicy.Same(ChosenDevice(), vdd)))
+            {
+                host.Log.Info("vdd: the rule for " + vdd + " ended while the question was open; Sunshine is " + (wanted ? "started" : "stopped") + " and the device is left alone.");
+                vdd = null;
+            }
+            return await ChangeServiceAsync(host, service, wanted, origin, vdd, streamingNow, ct).ConfigureAwait(false);
+        }
+        finally { if (gated) _vddGate.Release(); }
     }
 
     /// <summary>The change itself, after the question. Order under the rule: enable the device, start the service; stop the service, disable the device.</summary>

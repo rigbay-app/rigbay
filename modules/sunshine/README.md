@@ -84,7 +84,8 @@ when you open a lid or plug in a monitor, Windows may extend the desktop to it, 
 - **Turn it on and off with Sunshine and keep it off the desktop while nobody streams**: asks once, naming the device and the three actions, and stores your approval sealed with Windows data protection for your account.
   A hand-edited settings file, another device or a later version of the rule ends the approval (the switch shows off and says so). Then:
   - **Turning Sunshine on** (page, tray, shortcut, verb) enables the device first, waits for it, then starts the service. If the device cannot be enabled, Sunshine still starts and a notification says why.
-  - **Turning Sunshine off** stops the service first (Sunshine puts its display settings back), then disables the device, but only when another display is connected. The disable lasts until Windows restarts
+  - **Turning Sunshine off** stops the service first (Sunshine puts its display settings back), then disables the device, but only when another display is connected and Windows names the graphics adapter
+    of every display (one it does not name might be the virtual display itself). A refused disable is logged once and tried again at each look. The disable lasts until Windows restarts
     (the device comes back enabled after a restart).
   - **Sunshine started or stopped outside Rigbay** (at boot, `services.msc`): the next look (every 15 s, 2 s while the page is open) brings the device in line. Never during a stream.
   - **Off the desktop**: while Sunshine runs and nobody streams, if the virtual display is on the desktop next to another display, Rigbay takes it off as Settings "Disconnect this display" does: the main display keeps
@@ -93,8 +94,10 @@ when you open a lid or plug in a monitor, Windows may extend the desktop to it, 
   - It **never** does so during a stream, while the log shows Sunshine still holds a stream's display settings ("Display device configuration applied successfully" and no completed revert since), when the log
     cannot tell (a level that hides streams, a log that does not start with Sunshine's first line), or when the virtual display is the only or the main display (the warning on the page says so).
   - Three attempts in 10 minutes (something keeps putting it back) pause it, with one notification, until Sunshine is turned off, the switch is turned off and on, or Rigbay restarts. A device that cannot be turned on or
-    off three times in 10 minutes pauses those tries the same way. "Restart required" from Windows stops every device change until Windows restarts.
-- **Ending the rule** (the switch off, None, another device) enables the old device again if the rule disabled it in this Windows session; a device it did not disable is left alone.
+    off three times in 10 minutes pauses those tries the same way. "Restart required" from Windows stops every device change until Windows restarts, also when Rigbay restarts in between.
+- **Ending the rule** (the switch off, None, another device) enables the device again if the rule disabled it in this Windows session; the settings record which device that was, and no other device is ever
+  enabled by it. A device that is gone keeps the record until it comes back in the same session. An answer to an on/off question that comes after the rule ended (or another device was chosen) starts or
+  stops Sunshine and leaves the device alone; a yes to the rule's own question that comes after the switch was turned off counts for nothing.
 - Every action is in Rigbay's log (`vdd: ...`). Rigbay never uninstalls or reconfigures the driver, never changes a resolution or refresh rate, and never touches a graphics card. The design and its reasons:
   [docs/VDD-DESIGN.md](docs/VDD-DESIGN.md).
 
@@ -119,12 +122,14 @@ An update from 0.1.1 declares these two more changes, so Rigbay turns the module
 
 ## What was verified, and what was not (2026-12-05)
 
-**0.1.2 (2026-12-19):** the virtual display rule was checked by tests with fakes (347 pass, 4 live facts skipped): the allow-list (a graphics card, a `ROOT\` device of another class and a device Windows does not call
+**0.1.2 (2026-12-19):** the virtual display rule was checked by tests with fakes (361 pass, 4 live facts skipped): the allow-list (a graphics card, a `ROOT\` device of another class and a device Windows does not call
 root-enumerated are refused; odd instance IDs are refused before any call), the approval (yes, no, a seal Windows cannot make, a device changed while the question is open, a hand-edited file, another device's seal,
 garbage, an older rule), the order (enable then start, stop then disable, a failed enable still starts, no disable without another connected display, no device change without the rule), Sunshine started and
 stopped outside Rigbay, pending states and streams, the display hold from the log (applied, revert tried, revert failures, a fresh read right before the call), the delays (revert delay from `sunshine.conf`, the
 10 s grace, Sunshine's start, the module's own enable, Rigbay's 30 s), the only and the main display, the planner (primary kept, others packed in order, clones), the pause and its end, restart required, the end of
-the rule giving the device back (only when the rule disabled it in this Windows session), the status verb, both languages, and the rules of the code (device and layout calls in one native file each, no persistent
+the rule giving the device back (only the device the rule disabled in this Windows session), the fixes of the review (an answer that comes after the rule ended or the choice changed, a graphics
+adapter Windows does not name, Rigbay stopping during a check: no device or layout call after it, no listener or timer left, a disable that Windows accepted is still recorded; a refused disable logged once;
+restart required kept across a Rigbay restart; each fix checked by undoing it and seeing its test fail), the status verb, both languages, and the rules of the code (device and layout calls in one native file each, no persistent
 disable, no `ChangeDisplaySettings`, no topology flags, the native libraries listed). Read only on the development PC (a live fact): the device list finds `ROOT\DISPLAY\0000` as an allowed, started
 software display and no graphics card; the display configuration read gives the real active display at 0,0 and the connected targets; the hidden window that hears display changes starts and stops.
 **Not verified**: the real enable and disable of the device (its timing, whether a restart is needed), `WM_DISPLAYCHANGE` arriving when Windows extends the desktop, the real `SetDisplayConfig` on the

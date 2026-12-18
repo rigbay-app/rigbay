@@ -236,6 +236,7 @@ internal sealed class FakeDevices : IDeviceControl
     public DeviceActionResult? EnableAnswer, DisableAnswer;   // null: Done and the state changes
     public DeviceState? StateAfterEnable, StateAfterDisable;
     public Exception? FindThrows;
+    public Action? OnFind, OnDisable;   // run outside the lock, before the fake answers (a test stops the module there)
 
     public FakeDevices(FakeServices services)
     {
@@ -256,6 +257,7 @@ internal sealed class FakeDevices : IDeviceControl
 
     public DisplayDevice? Find(string instanceId)
     {
+        OnFind?.Invoke();
         if (FindThrows is { } e) throw e;
         lock (_gate) return Present.TryGetValue(instanceId, out var d) ? d : null;
     }
@@ -273,6 +275,7 @@ internal sealed class FakeDevices : IDeviceControl
 
     public DeviceActionResult Disable(string instanceId)
     {
+        OnDisable?.Invoke();
         lock (_gate)
         {
             Calls.Add("disable " + instanceId + " (service " + _services.Snapshot.State + ")");
@@ -298,6 +301,8 @@ internal sealed class FakeLayout : IDisplayLayout
     public bool ReadOk = true, MonitorConnected = true, PanelConnected = true;
     public int ValidateAnswer, ApplyAnswer;
     public bool ApplyLeavesVdd;
+    public bool UnknownConnected, UnknownActive;   // a target or an active path on an adapter Windows did not name
+    public Action? OnValidate;
     public readonly List<string> Calls = new();
     public LayoutPlan? Applied;
     public LayoutRead? AppliedTo;
@@ -336,11 +341,18 @@ internal sealed class FakeLayout : IDisplayLayout
             if (MonitorConnected) connected.Add(new ConnectedTarget(Monitor, 4352));
             if (PanelConnected) connected.Add(new ConnectedTarget(Panel, 8388688));
             if (vddUp) connected.Add(new ConnectedTarget(FakeDevices.Vdd, 256));
+            if (UnknownConnected) connected.Add(new ConnectedTarget("", 999));
+            if (UnknownActive) active.Add(new ActivePath(active.Count, "", 998, 99, 9000, 0, 1024, 768));
             return new LayoutRead(true, active, connected, "fake arrays");
         }
     }
 
-    public int Validate(LayoutRead read, LayoutPlan plan) { lock (_gate) { Calls.Add("validate"); return ValidateAnswer; } }
+    public int Validate(LayoutRead read, LayoutPlan plan)
+    {
+        lock (_gate) Calls.Add("validate");
+        OnValidate?.Invoke();
+        return ValidateAnswer;
+    }
 
     public int Apply(LayoutRead read, LayoutPlan plan)
     {
@@ -392,6 +404,7 @@ internal sealed class World
     public readonly FakeSeal Seal = new();
     public readonly List<FakeDisplayEvents> Events = new();
     public DateTimeOffset Boot = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+    public bool AutoPoll;   // real timers: only for the test of what Shutdown leaves behind
 
     public const string InstallDir = @"C:\Sun";
     public static string ConfigDir => Path.Combine(InstallDir, "config");
@@ -417,7 +430,7 @@ internal sealed class World
         DisplayEvents = () => { var e = new FakeDisplayEvents(); lock (Events) Events.Add(e); return e; },
         Seal = Seal,
         BootTime = () => Boot,
-        AutoPoll = false,
+        AutoPoll = AutoPoll,
     };
 }
 
@@ -643,6 +656,7 @@ internal sealed class FakeHost : IHostServices
     public IObservableValue<bool> PageVisible => PageVisibleValue;
     public void RunOnUi(Action action) => action();
     public void RequestPageRefresh() => Interlocked.Increment(ref PageRefreshRequests);
+    public void CancelStop() => _stop.Cancel();   // as the host does when it stops the module
 }
 
 /// <summary>One module on fakes, started.</summary>

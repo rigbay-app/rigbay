@@ -213,7 +213,12 @@ public sealed partial class SunshineModule : IModule
     private void TimerTick()
     {
         if (_stopping) return;
-        try { PollOnceAsync().GetAwaiter().GetResult(); }
+        try
+        {
+            var poll = PollOnceAsync();
+            Track(poll);   // Shutdown waits for it like for the other background work
+            poll.GetAwaiter().GetResult();
+        }
         catch (Exception e) { LogUnexpected("poll", e); }   // a timer thread is outside the host's boundary: nothing may escape
     }
 

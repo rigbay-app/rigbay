@@ -268,6 +268,7 @@ public class VddOrderTests
         Assert.Contains("stop SunshineService", rig.W.Services.Calls);
         Assert.Equal(new[] { @"disable ROOT\DISPLAY\0000 (service Stopped)" }, rig.W.Devices.Calls);
         Assert.Equal(rig.W.Boot.UtcTicks, rig.Settings().VddDisabledBoot);
+        Assert.Equal(FakeDevices.Vdd, rig.Settings().VddDisabledDevice);
         Assert.Contains(@"stops the Windows service SunshineService, then turns off the virtual display Example Virtual Display (ROOT\DISPLAY\0000)", rig.Asked());
     }
 
@@ -538,6 +539,7 @@ public class VddRuleEndTests
             "already-enabled" => rig.W.Boot.UtcTicks,
             _ => 0,
         };
+        rig.Settings().VddDisabledDevice = kind == "not-by-the-rule" ? "" : FakeDevices.Vdd;
         rig.Start();
 
         rig.Follow().Value = false;
@@ -545,6 +547,7 @@ public class VddRuleEndTests
 
         Assert.Equal(0, rig.W.Devices.Changes);
         Assert.Equal(0, rig.Settings().VddDisabledBoot);
+        Assert.Equal("", rig.Settings().VddDisabledDevice);
     }
 
     [Fact]

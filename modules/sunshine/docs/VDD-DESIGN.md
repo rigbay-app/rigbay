@@ -186,6 +186,33 @@ the primary and packs the others in order and drops unused modes; validate befor
 restart-required answer stops further tries; the status line; the language keys in en and vi; hygiene (no `CM_DISABLE_PERSIST`/`ABSOLUTE`/
 `HARDWARE`, no `ChangeDisplaySettings`, no `SDC_TOPOLOGY_*`, device and layout calls in the native layer only, the native allow-list).
 
+## Review of the first implementation (2026-12-19)
+
+The review of 3720711 (an independent reviewer and the coordinator) found these; each has a test in `VddReviewTests.cs`, and each test was
+seen to fail with its fix undone.
+
+1. **A stale answer.** The on/off question can stay open for minutes (tray, hotkey, verb, MCP). The device to act on was read before the
+   question and not after. Now `RequestChangeAsync` takes `_vddGate` and checks again that the rule is approved for the same device; if not,
+   Sunshine is started or stopped and the device is left alone. The poll (`VddTickAsync`) also reads the approval and the choice inside the gate.
+   Ending the rule and choosing another device hold the gate, so neither can change while a device call runs.
+2. **The record names its device.** `VddDisabledBoot` now comes with `VddDisabledDevice`, written right after Windows accepts the disable.
+   The end of the rule enables only that device. A record of another Windows session is dropped; a device that is gone keeps its record.
+3. **Nothing after Shutdown.** The timer's poll is tracked, so Shutdown waits for it. Every device and layout call goes through
+   `SafeDeviceCall` / `SafeLayoutCall`. These take `_vddCallLock`, check `_stopping` inside it, then call. A disable Windows accepted is
+   recorded inside the same lock. `ShutdownVdd` waits for the lock (15 s at most), so no call is in flight when it returns.
+   This uses a lock for the native call only, not `_vddGate`: the gate is also held across the service's 30 s wait, and Shutdown should not
+   wait that long. The display listener and the check timer are made and dropped under `_vddTimerGate` with the same `_stopping` check.
+   A cancelled wait for the device's state still records a disable that Windows accepted.
+4. **A refused disable is said once.** The reason is kept: the warning is logged when the reason changes, and the refusal goes on quietly
+   at every poll. A successful disable, Sunshine running, an approval and the end of the rule clear it.
+5. **An adapter Windows does not name.** When `GET_ADAPTER_NAME` fails the adapter is `""`. It might be the virtual display's own adapter, so
+   `LayoutRead.HasUnknown` makes `OthersConnected` false (no disable). The planner answers `Unreadable` (no detach). The line says that
+   Windows did not name every display adapter.
+6. **Restart required for the whole Windows session.** `VddRestartBoot` keeps the boot time of the answer; Initialize reads it, so a Rigbay
+   restart does not try or notify again before Windows restarts.
+7. **A stale yes to the rule.** `_vddGeneration` goes up at every change of the switch or the choice. A yes counts only if the generation is
+   still the one of its question. The check and the save run under `_vddGate`.
+
 ## Not verified until the owner's live check
 
 The real enable and disable of the device (timing, no restart needed), `WM_DISPLAYCHANGE` arriving when Windows extends the desktop, the

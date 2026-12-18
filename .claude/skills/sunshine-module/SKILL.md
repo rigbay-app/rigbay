@@ -36,7 +36,10 @@ Written against Sunshine 2026.914 (LizardByte, commit 63d35f7). This repository 
   `DeviceControl.Act` checks it again in the native layer. Disable is `CM_Disable_DevNode(dn, CM_DISABLE_UI_NOT_OK)` only, **never persistent** (a hygiene test forbids `CM_DISABLE_PERSIST`, `ABSOLUTE`, `HARDWARE`).
   The layout change is `SetDisplayConfig(USE_SUPPLIED | ALLOW_CHANGES | VALIDATE)` then `APPLY | SAVE_TO_DATABASE`, with the device's paths dropped (`LayoutPlanner`); no `ChangeDisplaySettings`, no topology
   flags, no `FORCE_MODE_ENUMERATION` (tests). Never detach while streaming, while Sunshine holds the display (`DisplayHoldTracker`), when the hold is unknown, when it is the only or the primary display,
-  before revert delay + 10 s and Rigbay's 30 s; the log is read again right before the call. Ending the rule re-enables the device only when `VddDisabledBoot` says the rule disabled it in this boot.
+  before revert delay + 10 s and Rigbay's 30 s; the log is read again right before the call. Ending the rule re-enables only the device `VddDisabledDevice` names, when `VddDisabledBoot` is this boot.
+  Every device and layout call goes through `SafeDeviceCall` / `SafeLayoutCall` (`_vddCallLock`, `_stopping` checked inside it; the disable record is written inside it); `ShutdownVdd` waits for that lock.
+  Approval and choice are re-read inside `_vddGate` before acting (the on/off path and the poll); an answer to an older question (`_vddGeneration`) counts for nothing. An adapter with an empty instance ID
+  (`GET_ADAPTER_NAME` failed) makes the read `HasUnknown`: no disable, no detach.
   **Never in a test or a live run**: enable or disable the real device, or call `SetDisplayConfig`; the live fact only lists, finds and reads the layout.
 - **Manifest limits**: `requires` entries 1 to 200 characters, description up to 200, name up to 60, JSON backslashes doubled. The manifest description equals `module.sunshine.description` in `en.lang` (a test checks).
 
@@ -90,15 +93,16 @@ so it is never older than twice its interval. The sibling screen-saver task reli
 - `WM_DISPLAYCHANGE` is a broadcast to top-level windows: a message-only window (`HWND_MESSAGE`, as power-rules uses for power events) does not get it. `DisplayChangeWindow` is a hidden `WS_POPUP` tool window; the hygiene
   test exempts its `_thread.Start(` from the "no `.Start(` outside the service layer" scan.
 - The update from 0.1.1 declares two more `requires.services` entries, so `RegistryDeclares.Covers` fails and the host turns the module off after the swap; the owner turns it on again (docs/INSTALL.md).
-- The settings file now has `NotifyStreaming`, `VddDevice`, `VddFollow`, `VddApproval` (the seal's base64), `VddDisabledBoot` (a test lists them).
+- The settings file now has `NotifyStreaming`, `VddDevice`, `VddFollow`, `VddApproval` (the seal's base64), `VddDisabledBoot`, `VddDisabledDevice`, `VddRestartBoot` (a test lists them).
 - Windows shells: a Bash heredoc collapses backslashes (write module.json, regexes and paths with the Edit or Write tool); python `'\t'` in a path becomes a tab (it did, in `Rigbay.sln`).
 
-## Tests (347 plus 4 live facts that are skipped unless `RIGBAY_SUNSHINE_LIVE=1`)
+## Tests (361 plus 4 live facts that are skipped unless `RIGBAY_SUNSHINE_LIVE=1`)
 
 `SunLayerTests` (probe, conf, tracker, log tail with a temp file including rotation, service manager, certificate pin, settings table), `WebClientTests` (a local HTTPS server with its own certificate: auth, CSRF,
 wrong certificate refused with no request seen, 401, config round trip with unknown keys, pairing, unpair, apps), `CredentialStoreTests` (real DPAPI in a temp folder), `ModuleTests`, `AccessTests`, `HygieneTests`
 (what the code can and cannot say, the manifest, icons, language files), `VddModelTests` (allow-list, rule text, hold tracker, planner, attempt window), `VddModuleTests` (approval, order, outside Rigbay,
-rule end, detach, status, languages; fakes `FakeDevices`, `FakeLayout`, `FakeDisplayEvents`, `FakeSeal` with seal "sealed:<text>"), `LiveTests` (the fourth fact reads the device list and the layout, needs no admin).
+rule end, detach, status, languages; fakes `FakeDevices`, `FakeLayout`, `FakeDisplayEvents`, `FakeSeal` with seal "sealed:<text>"), `VddReviewTests` (the review fixes: stale answers, the
+record's device, nothing after Shutdown through the `OnFind`/`OnValidate`/`OnDisable` hooks, a refusal said once, unnamed adapters, restart required per session), `LiveTests` (the fourth fact reads the device list and the layout, needs no admin).
 Language: `dotnet run --project src/Rigbay.LangCheck -- modules/sunshine/src/Rigbay.Sunshine/lang --module sunshine --source modules/sunshine/src/Rigbay.Sunshine --strict` (the three `form.*` keys are read into
 locals before the XAML string so the checker sees the literals; the `set.*` and `choice.*` keys are built from `SettingDef` and match the family check).
 

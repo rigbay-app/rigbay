@@ -185,7 +185,7 @@ public class HygieneTests
     public void The_settings_file_has_the_choices_and_a_sealed_approval_and_no_secret()
     {
         var props = typeof(SunshineSettings).GetProperties().Select(p => p.Name).ToList();
-        Assert.Equal(new[] { "NotifyStreaming", "VddDevice", "VddFollow", "VddApproval", "VddDisabledBoot" }, props);
+        Assert.Equal(new[] { "NotifyStreaming", "VddDevice", "VddFollow", "VddApproval", "VddDisabledBoot", "VddDisabledDevice", "VddRestartBoot" }, props);
         // The approval is stored only as the seal's output; the rule's hash is compared after unsealing, never stored in the clear.
         var vdd = AllCode.Single(c => c.File == "SunshineModule.Vdd.cs").Code;
         Assert.Contains("_settings.VddApproval = sealedHash", vdd);
