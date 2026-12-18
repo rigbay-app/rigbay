@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "sunshine",
   "name": "Game streaming",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "Rigbay contributors",
   "description": "Turns the Sunshine game-streaming host on and off, pairs Moonlight devices, edits its common settings and apps, and publishes streaming state.",
   "entry": { "assembly": "Rigbay.Sunshine.dll", "type": "Rigbay.Sunshine.SunshineModule" },
@@ -12,7 +12,11 @@
     "admin": true,
     "network": ["https://localhost:<web port> only: Sunshine's own web interface, and only when it shows Sunshine's own certificate; nothing else is contacted"],
     "registry": [],
-    "services": ["SunshineService: started and stopped, start type changed (only when you ask)"]
+    "services": [
+      "SunshineService: started and stopped, start type changed (only when you ask)",
+      "Software display device you choose (class Display, ROOT\\ only, never a graphics card): turned on and off with SunshineService, only after you approve the rule",
+      "Windows display layout: the chosen virtual display taken off the desktop while nobody streams (saved by Windows, no refresh-rate change), only after you approve the rule"
+    ]
   },
   "languages": "lang",
   "icon": "icon.svg",

@@ -1,6 +1,6 @@
 # Game streaming 0.1.2: the virtual display follows Sunshine (design)
 
-Status: design for review (task SU3, phase A0). Nothing here is built yet.
+Status: approved by the coordinator on 2026-12-18 with the changes below (decision 6 changed; A, B and C added). Built in 0.1.2.
 
 ## The problem
 
@@ -41,7 +41,10 @@ A new group **Virtual display** under the service group:
   real boundary.
 - After the approval the module acts on its own and logs every action (`vdd: enabled ROOT\DISPLAY\0000 (Sunshine started outside Rigbay)`).
   A notification only for taking the display off the desktop (the owner sees windows move), a failure, a pause and a restart request.
-- Turning the switch off ends the approval and leaves the device **as it is now**; the line says so.
+- Turning the switch off, choosing None or choosing another device ends the approval. As the last act of the old approval the module
+  **enables the old device again if the rule disabled it** in this Windows session (that is its state at rest and after a restart, and
+  power-rules also puts back what it changed); a device that is already enabled is left alone, one the owner disabled is left alone. The
+  enable is logged, and a restart-required answer is shown.
 - Turning Sunshine on or off still asks as today. While the rule is approved the page switch uses `effect.page-toggle-vdd` /
   `effect.page-toggle-streaming-vdd` (the page is rebuilt when the approval changes) and tray, hotkey and verbs add the device to the detail
   text. The verbs keep their effect keys (`effect.verb-on/off`, whose texts now mention the rule), so an agent's approved `verbs run` still
@@ -72,6 +75,27 @@ belongs to that adapter; the panel and the LG belong to `PCI\VEN_8086` and `PCI\
   says so on the line and in one notification, and never loops. Timing: a disable returns when the device is stopped (well under a second for
   an IddCx driver); an enable returns before the device has started, hence the wait.
 
+## Sunshine's display hold (from the log)
+
+Sunshine 2026.914 writes `Display device configuration applied successfully.` (`src/display_device.cpp`) when it has changed the layout
+for a stream. A **successful revert writes no line of its own**: libdisplaydevice 6e9722f (`src/windows/settings_manager_revert.cpp`)
+logs `Trying to revert applied display device settings. API is available: true` and then returns Ok silently; only a failure logs
+(an error line, then `Failed to revert display device configuration (will retry once devices are added or removed)` in Sunshine).
+So `DisplayHoldTracker` reads these lines:
+
+| Line | Hold |
+| --- | --- |
+| `Sunshine version:` (a new process; a state left from before is reverted at start and logs "Trying to revert") | free |
+| `Display device configuration applied successfully.` / `... API is temporarily unavailable. Will retry.` | held |
+| `Trying to revert applied display device settings. API is available: true` | revert tried (still held) |
+| `... API is available: false`, `Failed to revert display device configuration`, a revert error line (whatever the state before) | held |
+| a tried revert with no failure line within 10 s (by the time the module read the line) | free |
+| a log that restarted without its first line, an unreadable log, a log level that hides info lines | unknown |
+
+The module never takes the display off the desktop while the hold is **held, tried or unknown**, and it reads the log tail again right
+before the call (not only the poll's read). With `ensure_active` or `ensure_primary` the virtual display is an extra, non-primary display
+from the launch on, before `CLIENT CONNECTED` is written; the hold covers that gap.
+
 ## Order
 
 - **Turning on** (page, tray, hotkey, verb): re-check the device, enable it, wait for it to start, then start the service. If the device cannot
@@ -84,7 +108,7 @@ belongs to that adapter; the panel and the LG belong to `PCI\VEN_8086` and `PCI\
 
 ## Outside Rigbay
 
-One function, `ReconcileVdd`, runs at every service poll (15 s, 2 s while the page is open) under the approved rule:
+One function, `ReconcileDeviceAsync`, runs at every service poll (15 s, 2 s while the page is open) under the approved rule:
 
 | Service | Device | Action |
 | --- | --- | --- |
@@ -94,7 +118,8 @@ One function, `ReconcileVdd`, runs at every service poll (15 s, 2 s while the pa
 | any | not found / not allowed | nothing; the line says so |
 
 A client that launches within the seconds between an outside start and the next poll gets Sunshine's own "display not found" error and can
-retry. Each failed enable or disable counts toward the same pause as below (3 in 10 minutes), so a refusing driver is not hammered.
+retry. Failed enables and disables have a pause of the same size as below (3 in 10 minutes), so a refusing driver is not hammered; it ends
+when the switch is turned off and on or Rigbay restarts. A "restart required" answer stops every device change until Windows restarts.
 
 ## Taking the virtual display off the desktop
 
@@ -102,9 +127,15 @@ retry. Each failed enable or disable counts toward the same pause as below (3 in
   debounced 3 s, plus a check at every service poll as a fallback. Neither runs unless the rule is approved and Sunshine runs. Separate code
   from power-rules' `WindowsPanel`; same style (byte buffers with named offsets, or the structs of the coordinator's `detach-vdd.ps1`).
 - **Acts only when all hold**, checked on a fresh `QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS)` read: Sunshine runs; the log has been read once
-  and shows streams (not `_logHidden`); `sunshine.streaming` is 0; the last stream ended at least `dd_config_revert_delay` (read from
-  `sunshine.conf`, Sunshine's default 3 s) + 10 s ago; Rigbay started at least 30 s ago; at least one active path belongs to the device; at
-  least one active path does **not**; the primary (source at 0,0) is not the device's.
+  and shows streams (not `_logHidden`); `sunshine.streaming` is 0; the display hold is free (above); the module has been idle for
+  `dd_config_revert_delay` (read from `sunshine.conf`, Sunshine's default 3 s) + 10 s, counted from the latest of: the last stream's end,
+  Sunshine's start (no stream since then counts as idle) and the module's own enable of the device; Rigbay started at least 30 s ago (a
+  fixed delay that ends, so it never blocks for good); at least one active path belongs to the device; at least one active path does
+  **not**; the primary (source at 0,0) is not the device's. A check that is blocked only by one of these delays sets a one-shot timer for
+  the moment it ends.
+- **Right after the module enables the device** (Sunshine started), Windows may put it on the desktop at once for a combination of monitors it
+  has not seen: the bug the owner hit. That goes through exactly these rules: the display change (or the next poll) arms a check, the
+  grace counts from the enable, and the display is taken off when it ends.
   When the device is the only display or the primary, nothing is done and the warning row points at Force close.
 - **The new layout** (pure `LayoutPlanner`, tested on fakes): the active paths minus the device's; modes not used any more dropped and indices
   remapped; the primary keeps (0,0); the other sources go to its right in their current left-to-right order, top edges at 0 (a stacked layout
@@ -119,8 +150,9 @@ retry. Each failed enable or disable counts toward the same pause as below (3 in
 
 ## Rigbay starting
 
-`Initialize` writes nothing (Rigbay rule). The first poll runs right after it, as today: it reads the log tail (streams known), then
-`ReconcileVdd` may enable or disable the device. Taking the display off the desktop waits the 30 s start grace. Not approved (or a
+`Initialize` writes nothing (Rigbay rule). The first poll runs right after it, as today: it reads the log tail (streams and the hold known
+when the log starts with Sunshine's first line), then `ReconcileDeviceAsync` may enable or disable the device. Taking the display off the desktop
+waits the 30 s start grace. Not approved (or a
 hand-edited file) = nothing is touched, the switch shows off.
 
 ## Manifest and update
@@ -144,8 +176,8 @@ docs/AGENT.md), so the owner always sees the exact device. No new verb.
 
 New ports in `Sun/Contracts.cs`: `IDeviceControl` (list software display devices, read one, enable, disable; results with the `CR_` code and a
 restart flag), `IDisplayLayout` (read active and connected paths with adapter instance ID, source position and size, primary; validate and
-apply a plan), `IDisplayEvents` (changed), `IApprovalSeal` (seal, unseal). The real ones live in `Sun/Native.cs` / `Sun/Display.cs`, built only
-in `Dependencies.Real()`. Tests (fakes): allow-list refuses `PCI\...`, a `ROOT\` device of another class, a device without
+apply a plan), `IDisplayEvents` (changed), `IApprovalSeal` (seal, unseal). The real ones live in `Sun/DeviceNative.cs`, `Sun/DisplayNative.cs` and
+`Sun/Native.cs` (the seal), built only in `Dependencies.Real()`. Tests (fakes): allow-list refuses `PCI\...`, a `ROOT\` device of another class, a device without
 `DN_ROOT_ENUMERATED`; approval (approve, decline, no answer, change of device ends it, hand-edited approval / another device's seal / garbage,
 rule-text version bump); order (enable then start; stop then disable; a failed enable still starts; turning off with no other display
 connected disables nothing); reconcile (started outside, stopped outside, pending states, streaming waits); off the desktop (refused while

@@ -134,6 +134,55 @@ internal interface ISunshineApi
     Task<ApiResult<bool>> CloseAppAsync(CancellationToken ct);
 }
 
+// ------------------------------------------------------------------ the virtual display (0.1.2)
+
+/// <summary>
+/// The device manager (cfgmgr32), for software display devices only. Every member refuses an instance ID that <see cref="VddPolicy.IdAllowed"/> refuses
+/// before it calls Windows; the module re-checks the whole <see cref="VddPolicy.Allows"/> on a fresh <see cref="Find"/> before every change.
+/// </summary>
+internal interface IDeviceControl
+{
+    /// <summary>Present devices of class Display whose instance ID starts with ROOT\ (the caller filters with the policy again).</summary>
+    IReadOnlyList<DisplayDevice> ListSoftwareDisplays();
+
+    /// <summary>The device as it is now; null when it is not present.</summary>
+    DisplayDevice? Find(string instanceId);
+
+    /// <summary>CM_Enable_DevNode. Returns when Windows accepted it; the device starts a moment later.</summary>
+    DeviceActionResult Enable(string instanceId);
+
+    /// <summary>CM_Disable_DevNode, polite, no UI, until Windows restarts (never persistent).</summary>
+    DeviceActionResult Disable(string instanceId);
+}
+
+/// <summary>The display configuration (QueryDisplayConfig / SetDisplayConfig). Reads, and applies a plan made by <see cref="LayoutPlanner"/> from a read.</summary>
+internal interface IDisplayLayout
+{
+    LayoutRead Read();
+
+    /// <summary>SetDisplayConfig with SDC_VALIDATE: changes nothing. Returns 0 or the Win32 error.</summary>
+    int Validate(LayoutRead read, LayoutPlan plan);
+
+    /// <summary>SetDisplayConfig with SDC_APPLY | SDC_SAVE_TO_DATABASE. Returns 0 or the Win32 error.</summary>
+    int Apply(LayoutRead read, LayoutPlan plan);
+}
+
+/// <summary>Raised when Windows says the display settings changed (WM_DISPLAYCHANGE). <see cref="IDisposable.Dispose"/> stops listening.</summary>
+internal interface IDisplayEvents : IDisposable
+{
+    event Action? Changed;
+}
+
+/// <summary>Seals the owner's approval so a hand-edited settings file cannot make one (DPAPI, current user, the module's own entropy).</summary>
+internal interface IApprovalSeal
+{
+    /// <summary>The sealed text (base64), or null when Windows could not seal it.</summary>
+    string? Seal(string text);
+
+    /// <summary>The text, or null when the value is not a seal this user and module made.</summary>
+    string? Unseal(string? sealedText);
+}
+
 /// <summary>Reads what Sunshine appended to its log since the last call (tail only).</summary>
 internal interface ILogTail
 {

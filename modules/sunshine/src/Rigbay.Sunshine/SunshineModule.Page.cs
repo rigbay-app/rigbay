@@ -12,6 +12,7 @@ public sealed partial class SunshineModule
         var groups = new List<RowGroup>
         {
             ServiceGroup(host),
+            VddGroup(host),
             AccessGroup(),
             DevicesGroup(),
         };
@@ -64,9 +65,33 @@ public sealed partial class SunshineModule
         DescriptionKey = "row.on.description",
         HelpKey = "row.on.help",
         Line = _stateLine,
-        // The question the host asks says what the switch does; while a stream is running it says that turning off ends it (the page is rebuilt when a stream starts or ends).
-        HardwareEffect = new HardwareEffect(_tracker.Streaming ? "effect.page-toggle-streaming" : "effect.page-toggle") { Kind = EffectKind.SystemSetting },
+        // The question the host asks says what the switch does; while a stream is running it says that turning off ends it, and under the virtual display rule it says
+        // that the device goes on and off with Sunshine (the page is rebuilt when a stream starts or ends and when the rule is approved or ends).
+        HardwareEffect = new HardwareEffect(IsVddApproved()
+            ? (_tracker.Streaming ? "effect.page-toggle-streaming-vdd" : "effect.page-toggle-vdd")
+            : (_tracker.Streaming ? "effect.page-toggle-streaming" : "effect.page-toggle")) { Kind = EffectKind.SystemSetting },
     };
+
+    // ------------------------------------------------------------------ the virtual display
+
+    private RowGroup VddGroup(IHostServices host)
+    {
+        var options = new List<ChoiceOption> { new(NoDevice, "vdd.choice-none") };
+        foreach (var device in _vddDevices.Where(VddPolicy.Allows))
+            options.Add(new ChoiceOption(device.InstanceId, Text.Literal(device.Name + " (" + device.InstanceId + ")")));
+        var chosen = _vddChoice.Value;
+        if (chosen != NoDevice && !options.Any(o => VddPolicy.Same(o.Id, chosen)))
+            options.Add(new ChoiceOption(chosen, Text.Literal(host.Localisation.F("vdd.choice-missing", chosen))));   // a device that is gone stays visible as the choice
+
+        return new RowGroup("group.vdd", new Row[]
+        {
+            new ChoiceRow("row.vdd-device.header", options, _vddChoice) { DescriptionKey = "row.vdd-device.description", HelpKey = "row.vdd-device.help" },
+            // No host effect: the module asks itself, with the exact device and the three actions (as power-rules does for its rules).
+            new ToggleRow("row.vdd-follow.header", _vddFollow) { DescriptionKey = "row.vdd-follow.description", HelpKey = "row.vdd-follow.help", Line = _vddLine, Enabled = _vddFollowEnabled },
+            new ValueRow("row.vdd-now.header", _vddNow),
+            new InfoRow(Severity.Warning, "info.vdd-held.header") { DescriptionKey = "info.vdd-held.description", IsOpen = _vddWarnOpen, Line = _vddWarnLine },
+        });
+    }
 
     private RowGroup ServiceGroup(IHostServices host)
     {

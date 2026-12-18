@@ -11,13 +11,15 @@ list, restarts Sunshine and force-closes the running app. Written against Sunshi
 - **Without a password the module still does the on/off switch, the start type, the status, the metrics and the toast.** The other parts say "Connect to Sunshine first".
 - Metrics on the bus: `sunshine.running`, `sunshine.streaming` (1 while at least one client streams, otherwise 0), `sunshine.clients`, `sunshine.paired` (only while somebody reads it and you are connected).
 - One notification when a device starts streaming and one when the last one stops; a page switch turns it off.
-- English and Vietnamese. Version **0.1.1** (pre-release), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
+- **Virtual display** (0.1.2, off until you choose a device and approve the rule): the software display Sunshine streams from is turned on with Sunshine, off after it, and kept off the desktop while nobody streams.
+  See [The virtual display for streaming](#the-virtual-display-for-streaming).
+- English and Vietnamese. Version **0.1.2** (pre-release), needs Rigbay 0.1.5 or newer (host API 0.1.4), see [CHANGELOG.md](CHANGELOG.md). Notes for changing it: `.claude/skills/sunshine-module/` in the
   [Rigbay repository](https://github.com/rigbay-app/rigbay).
 
 ## Using it
 
 ```
-rigbay sunshine status        # read only: service, whether a device streams, the web port, whether you are connected
+rigbay sunshine status        # read only: service, whether a device streams, the web port, the virtual display and its rule, whether you are connected
 rigbay sunshine on            # asks, then starts the service (waits up to 30 s)
 rigbay sunshine off           # asks; a running stream ends
 ```
@@ -29,7 +31,8 @@ a run that found Sunshine already there reports no undo, so a plan puts back onl
 
 | Where | The question names |
 |---|---|
-| The on/off switch, the tray item, the shortcut, `on`, `off` | "Turns Sunshine on/off by starting/stopping its Windows service (SunshineService)". While a stream runs: "...A device is streaming right now: this ends that stream at once." |
+| The on/off switch, the tray item, the shortcut, `on`, `off` | "Turns Sunshine on/off by starting/stopping its Windows service (SunshineService)". While a stream runs: "...A device is streaming right now: this ends that stream at once." While the virtual display rule is on, it also names the device and the order ("turns on the virtual display ..., then starts", "stops ..., then turns off the virtual display ..."). |
+| The virtual display switch | Once, the device by name and instance ID and the three actions: turned on before Sunshine starts, turned off after it stops, taken off the desktop while Sunshine runs and nobody streams. Turning the switch off asks nothing. |
 | Start with Windows | "Changes how Windows starts the Sunshine service: automatically at boot, or only when asked." |
 | A paired device's switch | Allows or blocks that device. |
 | Unpair, Unpair all | A confirmation on the button. |
@@ -68,6 +71,33 @@ If Sunshine changes the display for a stream (Display device configuration, for 
   after the revert delay, even while the app runs. The trade-off: a short drop in the connection switches the display back and forth.
 - Press **Force close the running app**. Sunshine closes the app and puts the display back.
 
+The virtual display rule (below) does not take this decision from Sunshine: while the log shows that Sunshine still holds the display settings of a stream, Rigbay leaves the virtual display where it is and the
+page says so, pointing at these two ways out.
+
+## The virtual display for streaming
+
+A virtual display driver (for example the Virtual Display Driver, `ROOT\DISPLAY\0000`) gives Sunshine a screen to stream at the client's resolution. While it is enabled, Windows treats it as a connected monitor:
+when you open a lid or plug in a monitor, Windows may extend the desktop to it, and windows and the mouse disappear onto a screen nobody sees. The group **Virtual display** on the page handles that:
+
+- **Virtual display for streaming**: a list of the software display devices on this PC: device class Display, an instance ID that starts with `ROOT\`, and Windows says it is root-enumerated. A real graphics card
+  (`PCI\...`) is never listed and the module refuses it at every step. Choosing a device changes nothing by itself.
+- **Turn it on and off with Sunshine and keep it off the desktop while nobody streams**: asks once, naming the device and the three actions, and stores your approval sealed with Windows data protection for your account.
+  A hand-edited settings file, another device or a later version of the rule ends the approval (the switch shows off and says so). Then:
+  - **Turning Sunshine on** (page, tray, shortcut, verb) enables the device first, waits for it, then starts the service. If the device cannot be enabled, Sunshine still starts and a notification says why.
+  - **Turning Sunshine off** stops the service first (Sunshine puts its display settings back), then disables the device, but only when another display is connected. The disable lasts until Windows restarts
+    (the device comes back enabled after a restart).
+  - **Sunshine started or stopped outside Rigbay** (at boot, `services.msc`): the next look (every 15 s, 2 s while the page is open) brings the device in line. Never during a stream.
+  - **Off the desktop**: while Sunshine runs and nobody streams, if the virtual display is on the desktop next to another display, Rigbay takes it off as Settings "Disconnect this display" does: the main display keeps
+    its place, the others move to its right in their order (a stacked layout becomes a row), resolutions and refresh rates stay, Windows saves the result. It waits for Sunshine's revert delay
+    (`dd_config_revert_delay`, 3 s by default) plus 10 s after the last stream, Sunshine's start or its own enable, and 30 s after Rigbay starts; a display change is noticed at once (debounced 3 s).
+  - It **never** does so during a stream, while the log shows Sunshine still holds a stream's display settings ("Display device configuration applied successfully" and no completed revert since), when the log
+    cannot tell (a level that hides streams, a log that does not start with Sunshine's first line), or when the virtual display is the only or the main display (the warning on the page says so).
+  - Three attempts in 10 minutes (something keeps putting it back) pause it, with one notification, until Sunshine is turned off, the switch is turned off and on, or Rigbay restarts. A device that cannot be turned on or
+    off three times in 10 minutes pauses those tries the same way. "Restart required" from Windows stops every device change until Windows restarts.
+- **Ending the rule** (the switch off, None, another device) enables the old device again if the rule disabled it in this Windows session; a device it did not disable is left alone.
+- Every action is in Rigbay's log (`vdd: ...`). Rigbay never uninstalls or reconfigures the driver, never changes a resolution or refresh rate, and never touches a graphics card. The design and its reasons:
+  [docs/VDD-DESIGN.md](docs/VDD-DESIGN.md).
+
 ## Known limits
 
 - Sunshine 2026.914 has no "max clients" setting, so the page has none. Whether this PC can encode AV1 is not in the web API, so the AV1 choice cannot be hidden.
@@ -84,9 +114,21 @@ dotnet run --project ../../src/Rigbay.LangCheck -- src/Rigbay.Sunshine/lang --mo
 ```
 
 Copy `src/Rigbay.Sunshine/bin/Release/net8.0/` (module.json, the icon files, `lang/`, `Rigbay.Sunshine.dll`) to `<modules root>\sunshine\`. The manifest says before any code runs: administrator rights, the service
-`SunshineService`, and the network use (`https://localhost:<web port>` only, only with Sunshine's own certificate).
+`SunshineService`, the software display device you choose, the Windows display layout (both only after you approve the rule), and the network use (`https://localhost:<web port>` only, only with Sunshine's own certificate).
+An update from 0.1.1 declares these two more changes, so Rigbay turns the module off once after the update: turn it on again to accept them.
 
 ## What was verified, and what was not (2026-12-05)
+
+**0.1.2 (2026-12-19):** the virtual display rule was checked by tests with fakes (347 pass, 4 live facts skipped): the allow-list (a graphics card, a `ROOT\` device of another class and a device Windows does not call
+root-enumerated are refused; odd instance IDs are refused before any call), the approval (yes, no, a seal Windows cannot make, a device changed while the question is open, a hand-edited file, another device's seal,
+garbage, an older rule), the order (enable then start, stop then disable, a failed enable still starts, no disable without another connected display, no device change without the rule), Sunshine started and
+stopped outside Rigbay, pending states and streams, the display hold from the log (applied, revert tried, revert failures, a fresh read right before the call), the delays (revert delay from `sunshine.conf`, the
+10 s grace, Sunshine's start, the module's own enable, Rigbay's 30 s), the only and the main display, the planner (primary kept, others packed in order, clones), the pause and its end, restart required, the end of
+the rule giving the device back (only when the rule disabled it in this Windows session), the status verb, both languages, and the rules of the code (device and layout calls in one native file each, no persistent
+disable, no `ChangeDisplaySettings`, no topology flags, the native libraries listed). Read only on the development PC (a live fact): the device list finds `ROOT\DISPLAY\0000` as an allowed, started
+software display and no graphics card; the display configuration read gives the real active display at 0,0 and the connected targets; the hidden window that hears display changes starts and stops.
+**Not verified**: the real enable and disable of the device (its timing, whether a restart is needed), `WM_DISPLAYCHANGE` arriving when Windows extends the desktop, the real `SetDisplayConfig` on the
+three-display case, and the boot path (the device comes back enabled after a restart). These need the owner's live check.
 
 **0.1.1 (2026-12-09):** the new switch and the Force close text were checked by tests with fakes only (243 pass, 3 live facts skipped): the row under Display, its default off, on posts `enabled` and off posts `disabled`
 in the whole map with every other key unchanged, the question names the change, Force close answers with its own text, both languages. The key, its words and its default were read from the installed Sunshine 2026.914

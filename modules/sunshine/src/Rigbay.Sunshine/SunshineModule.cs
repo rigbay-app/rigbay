@@ -124,6 +124,7 @@ public sealed partial class SunshineModule : IModule
         // Read only: what the service says now. Nothing is started, stopped or posted here.
         ApplyService(_lastSnapshot);
         RefreshTexts();
+        InitializeVdd();   // reads the device list and the chosen device; the rule acts at the first poll, never here
 
         _pollInterval = Demand(host).Interval;
         if (_deps.AutoPoll) _timer = new Timer(_ => TimerTick(), null, TimeSpan.Zero, _pollInterval);
@@ -147,7 +148,8 @@ public sealed partial class SunshineModule : IModule
         _access.Changed -= UpdateAccessValue;
         _startWithWindows.Changed -= OnStartChanged;
         _on.Changed -= OnToggleChanged;
-        // The service is never started or stopped by Shutdown: Sunshine keeps running as the owner left it.
+        ShutdownVdd();
+        // The service is never started or stopped by Shutdown, and the virtual display and the layout stay as they are.
         Task[] pending;
         lock (_background) pending = _background.ToArray();
         try { Task.WaitAll(pending, TimeSpan.FromSeconds(3)); } catch (Exception) { }
@@ -220,8 +222,11 @@ public sealed partial class SunshineModule : IModule
         try { _host?.Log.Warn(what + " failed: " + e.GetType().Name, e); } catch (Exception) { }
     }
 
-    /// <summary>One look at the machine: service, then the log tail, then the metrics, then (only when somebody wants them) the paired count. The timer calls it; tests call it directly.</summary>
-    internal async Task PollOnceAsync()
+    /// <summary>
+    /// One look at the machine: service, then the log tail, then the metrics, then the virtual display rule, then (only when somebody wants them) the paired
+    /// count. The timer calls it; tests call it directly. With <paramref name="act"/> false (the status verb) the rule only reads.
+    /// </summary>
+    internal async Task PollOnceAsync(bool act = true)
     {
         var host = _host;
         if (host is null || _stopping || _deps is null) return;
@@ -234,6 +239,9 @@ public sealed partial class SunshineModule : IModule
             ApplyService(snapshot);
             ReadLog(host, snapshot);
             PublishMetrics(host, snapshot);
+            try { await VddTickAsync(host, snapshot, act).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { LogUnexpected("virtual display", e); }   // the rule never stops the poll
 
             if (!_stopping && snapshot.State == ServiceState.Running && Demand(host).Kind != DemandKind.Idle && _hasCredentials.Value && _deps.Clock.Now - _lastPaired >= PairedEvery)
             {
@@ -262,10 +270,17 @@ public sealed partial class SunshineModule : IModule
     {
         if (_tail is null || _install is null) return;
         var read = _tail.ReadNew();
+        var now = _deps!.Clock.Now;
         if (read.Restarted) _tracker.Reset();   // a new log: Sunshine started again, nobody is connected from before
+        if (read.Restarted || !read.Readable) _hold.Forget();   // whether Sunshine holds a display configuration is known again from its first line on
         int before = _tracker.Connected;
         bool changedStream = false;
-        foreach (var line in read.Lines) _tracker.Apply(line);
+        foreach (var line in read.Lines)
+        {
+            _tracker.Apply(line);
+            _hold.Apply(line, now);
+            if (_tailPrimed && line.Contains("]: Info: Sunshine version:", StringComparison.Ordinal)) _sunshineStartedAt = now;
+        }
         if (snapshot.State != ServiceState.Running) _tracker.Reset();   // the program is gone, so is every stream
         _logHidden = !_install.LogShowsStreams;
         if (_tracker.Connected != before) changedStream = true;
@@ -275,6 +290,7 @@ public sealed partial class SunshineModule : IModule
         if (read.Readable) _tailPrimed = true;
         if (streaming != _wasStreaming)
         {
+            if (_wasStreaming) _lastStreamEnd = now;   // the virtual display rule waits Sunshine's revert delay from here
             _wasStreaming = streaming;
             host.RequestPageRefresh();   // the text of the question on the on/off switch says whether a stream would end
         }
@@ -357,6 +373,7 @@ public sealed partial class SunshineModule : IModule
         var host = _host;
         if (host is null || _stopping) return;
         RefreshTexts();
+        RefreshVddTexts();   // the state of the virtual display is a resolved text
         host.RequestPageRefresh();
     }
 

@@ -110,4 +110,32 @@ public class LiveTests
         Say($"tracker after the whole window: {tracker.Connected} client(s) connected");
         if (connected + disconnected > 0) Assert.True(read.Lines.Any(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+\]: Info: CLIENT (CONNECTED|DISCONNECTED)$")), "the lines have another shape than the tracker expects");
     }
+    /// <summary>
+    /// The virtual display rule's reads on the real PC: the software display devices (cfgmgr32 reads), the display configuration (QueryDisplayConfig) and
+    /// the hidden window that hears display changes. Nothing is enabled, disabled or applied. Real graphics cards are named by their bus only.
+    /// </summary>
+    [LiveFact]
+    public void The_real_virtual_display_and_the_display_layout_read_only()
+    {
+        var list = new DeviceControl().ListSoftwareDisplays();
+        Say($"software display devices: {list.Count}");
+        foreach (var d in list)
+            Say($"  {d.InstanceId}: class Display {d.ClassGuid == VddPolicy.DisplayClass}, root-enumerated {d.RootEnumerated}, {d.State}, problem {d.ProblemCode}, allowed {VddPolicy.Allows(d)}");
+        Assert.All(list, d => Assert.StartsWith(@"ROOT\", d.InstanceId, StringComparison.OrdinalIgnoreCase));
+        Assert.Null(new DeviceControl().Find(@"PCI\VEN_0000&DEV_0000\0"));   // refused by the allow-list before any call
+
+        var layout = new DisplayLayout().Read();
+        Assert.True(layout.Ok, "QueryDisplayConfig failed");
+        static string Bus(string id) => id.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) ? id : id.Split('\\')[0] + @"\...";
+        Say($"layout: {layout.Active.Count} active path(s), {layout.Connected.Count} connected target(s)");
+        foreach (var p in layout.Active) Say($"  active: {Bus(p.AdapterId)} target {p.TargetId}, source mode {p.SourceMode}, {p.Width}x{p.Height} at {p.X},{p.Y}");
+        foreach (var t in layout.Connected) Say($"  connected: {Bus(t.AdapterId)} target {t.TargetId}");
+        Assert.All(layout.Active, p => Assert.False(string.IsNullOrEmpty(p.AdapterId)));
+        Assert.Contains(layout.Active, p => p.X == 0 && p.Y == 0 && p.Width > 0 && p.Height > 0);
+        foreach (var d in list.Where(VddPolicy.Allows))
+            Say($"  {d.InstanceId}: on the desktop {layout.OnDesktop(d.InstanceId)}, connected {layout.Connected.Any(t => VddPolicy.Same(t.AdapterId, d.InstanceId))}, others connected {layout.OthersConnected(d.InstanceId)}, planner {LayoutPlanner.Detach(layout, d.InstanceId).Verdict}");
+
+        using (var events = new DisplayChangeWindow()) { }   // the window starts and ends; nothing is shown
+        Say("display change window: started and stopped");
+    }
 }
