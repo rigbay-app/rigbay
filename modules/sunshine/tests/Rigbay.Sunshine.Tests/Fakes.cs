@@ -219,6 +219,177 @@ internal sealed class FakeApi : ISunshineApi
     public Task<ApiResult<bool>> CloseAppAsync(CancellationToken ct) => Auth("close-app", () => true);
 }
 
+// ------------------------------------------------------------------ the virtual display (made-up devices: no real instance ID of anybody's PC)
+
+/// <summary>The device tree: a virtual display (software, ROOT\) and a graphics card (PCI). Enable and disable change the state at once unless a test says otherwise.</summary>
+internal sealed class FakeDevices : IDeviceControl
+{
+    public const string Vdd = @"ROOT\DISPLAY\0000";
+    public const string Gpu = @"PCI\VEN_1234&DEV_0001\3&EXAMPLE&0&10";
+    public const string OtherClass = @"ROOT\SYSTEM\0001";
+    public const string Vdd2 = @"ROOT\DISPLAY\0001";
+
+    private readonly object _gate = new();
+    private readonly FakeServices _services;
+    public readonly Dictionary<string, DisplayDevice> Present = new(StringComparer.OrdinalIgnoreCase);
+    public readonly List<string> Calls = new();
+    public DeviceActionResult? EnableAnswer, DisableAnswer;   // null: Done and the state changes
+    public DeviceState? StateAfterEnable, StateAfterDisable;
+    public Exception? FindThrows;
+    public Action? OnFind, OnDisable;   // run outside the lock, before the fake answers (a test stops the module there)
+
+    public FakeDevices(FakeServices services)
+    {
+        _services = services;
+        Present[Vdd] = VddDevice(DeviceState.Started);
+        Present[Gpu] = new DisplayDevice(Gpu, "Example graphics card", VddPolicy.DisplayClass, false, DeviceState.Started);
+    }
+
+    public static DisplayDevice VddDevice(DeviceState state) => new(Vdd, "Example Virtual Display", VddPolicy.DisplayClass, true, state, state == DeviceState.Disabled ? 22 : 0);
+
+    public DeviceState? State(string id = Vdd) { lock (_gate) return Present.TryGetValue(id, out var d) ? d.State : null; }
+    public void AddSecond(DeviceState state = DeviceState.Started) { lock (_gate) Present[Vdd2] = new DisplayDevice(Vdd2, "Example Virtual Display 2", VddPolicy.DisplayClass, true, state); }
+    public void AddOtherClass() { lock (_gate) Present[OtherClass] = new DisplayDevice(OtherClass, "Example system device", new Guid("4d36e97d-e325-11ce-bfc1-08002be10318"), true, DeviceState.Started); }
+    public void Set(DeviceState state) { lock (_gate) Present[Vdd] = VddDevice(state); }
+    public int Changes { get { lock (_gate) return Calls.Count; } }
+
+    public IReadOnlyList<DisplayDevice> ListSoftwareDisplays() { lock (_gate) return Present.Values.ToList(); }   // everything: the module must filter
+
+    public DisplayDevice? Find(string instanceId)
+    {
+        OnFind?.Invoke();
+        if (FindThrows is { } e) throw e;
+        lock (_gate) return Present.TryGetValue(instanceId, out var d) ? d : null;
+    }
+
+    public DeviceActionResult Enable(string instanceId)
+    {
+        lock (_gate)
+        {
+            Calls.Add("enable " + instanceId + " (service " + _services.Snapshot.State + ")");
+            if (EnableAnswer is { } a) return a;
+            Present[instanceId] = Present[instanceId] with { State = StateAfterEnable ?? DeviceState.Started, ProblemCode = 0 };
+            return new DeviceActionResult(DeviceActionStatus.Done);
+        }
+    }
+
+    public DeviceActionResult Disable(string instanceId)
+    {
+        OnDisable?.Invoke();
+        lock (_gate)
+        {
+            Calls.Add("disable " + instanceId + " (service " + _services.Snapshot.State + ")");
+            if (DisableAnswer is { } a) return a;
+            Present[instanceId] = Present[instanceId] with { State = StateAfterDisable ?? DeviceState.Disabled, ProblemCode = 22 };
+            return new DeviceActionResult(DeviceActionStatus.Done);
+        }
+    }
+}
+
+/// <summary>
+/// The display configuration of a laptop with an external monitor: the monitor (primary) at 0,0, the internal panel to its right. The virtual display is
+/// connected while its device is started, and on the desktop when a test puts it there (as Windows does for a combination of monitors it has not seen).
+/// </summary>
+internal sealed class FakeLayout : IDisplayLayout
+{
+    public const string Monitor = @"PCI\VEN_1234&DEV_0001\3&EXAMPLE&0&10";
+    public const string Panel = @"PCI\VEN_5678&DEV_0002\3&EXAMPLE&0&20";
+
+    private readonly object _gate = new();
+    private readonly FakeDevices _devices;
+    public List<ActivePath> Active;
+    public bool ReadOk = true, MonitorConnected = true, PanelConnected = true;
+    public int ValidateAnswer, ApplyAnswer;
+    public bool ApplyLeavesVdd;
+    public bool UnknownConnected, UnknownActive;   // a target or an active path on an adapter Windows did not name
+    public Action? OnValidate;
+    public readonly List<string> Calls = new();
+    public LayoutPlan? Applied;
+    public LayoutRead? AppliedTo;
+
+    public FakeLayout(FakeDevices devices)
+    {
+        _devices = devices;
+        Active = Normal();
+    }
+
+    public static List<ActivePath> Normal() => new()
+    {
+        new ActivePath(0, Monitor, 4352, 1, 0, 0, 1920, 1080),
+        new ActivePath(1, Panel, 8388688, 3, 1920, 0, 2560, 1600),
+    };
+
+    /// <summary>Windows extends the desktop to the virtual display, to the right of the others.</summary>
+    public void Extend() { lock (_gate) { Active = Active.Where(p => p.AdapterId != FakeDevices.Vdd).ToList(); Active.Add(new ActivePath(Active.Count, FakeDevices.Vdd, 256, 2 * Active.Count + 1, 4480, 0, 1920, 1080)); } }
+
+    /// <summary>Sunshine's "ensure only display": the virtual display is the one active display.</summary>
+    public void OnlyVdd() { lock (_gate) Active = new() { new ActivePath(0, FakeDevices.Vdd, 256, 1, 0, 0, 1920, 1080) }; }
+
+    /// <summary>The virtual display is the primary (at 0,0), the monitor to its right.</summary>
+    public void VddPrimary() { lock (_gate) Active = new() { new ActivePath(0, FakeDevices.Vdd, 256, 1, 0, 0, 1920, 1080), new ActivePath(1, Monitor, 4352, 3, 1920, 0, 1920, 1080) }; }
+
+    public int Count(string call) { lock (_gate) return Calls.Count(c => c == call); }
+
+    public LayoutRead Read()
+    {
+        lock (_gate)
+        {
+            if (!ReadOk) return LayoutRead.Failed;
+            bool vddUp = _devices.State() == DeviceState.Started;
+            var active = Active.Where(p => vddUp || p.AdapterId != FakeDevices.Vdd).ToList();
+            var connected = new List<ConnectedTarget>();
+            if (MonitorConnected) connected.Add(new ConnectedTarget(Monitor, 4352));
+            if (PanelConnected) connected.Add(new ConnectedTarget(Panel, 8388688));
+            if (vddUp) connected.Add(new ConnectedTarget(FakeDevices.Vdd, 256));
+            if (UnknownConnected) connected.Add(new ConnectedTarget("", 999));
+            if (UnknownActive) active.Add(new ActivePath(active.Count, "", 998, 99, 9000, 0, 1024, 768));
+            return new LayoutRead(true, active, connected, "fake arrays");
+        }
+    }
+
+    public int Validate(LayoutRead read, LayoutPlan plan)
+    {
+        lock (_gate) Calls.Add("validate");
+        OnValidate?.Invoke();
+        return ValidateAnswer;
+    }
+
+    public int Apply(LayoutRead read, LayoutPlan plan)
+    {
+        lock (_gate)
+        {
+            Calls.Add("apply");
+            Applied = plan;
+            AppliedTo = read;
+            if (ApplyAnswer != 0 || ApplyLeavesVdd) return ApplyAnswer;
+            var kept = plan.KeepPaths.Select(i => read.Active.Single(p => p.Index == i)).ToList();
+            Active = kept.Select((p, i) =>
+            {
+                var place = plan.Positions.FirstOrDefault(x => x.SourceMode == p.SourceMode);
+                return p with { Index = i, X = place?.X ?? p.X, Y = place?.Y ?? p.Y };
+            }).ToList();
+            return 0;
+        }
+    }
+}
+
+internal sealed class FakeDisplayEvents : IDisplayEvents
+{
+    public bool Disposed;
+    public event Action? Changed;
+    public void Raise() => Changed?.Invoke();
+    public void Dispose() => Disposed = true;
+}
+
+/// <summary>A seal anybody can read in a test: "sealed:" and the text. A plain hash in the settings (a hand edit) is not a seal.</summary>
+internal sealed class FakeSeal : IApprovalSeal
+{
+    public bool Fails;
+    public int Unseals;
+    public string? Seal(string text) => Fails ? null : "sealed:" + text;
+    public string? Unseal(string? sealedText) { Unseals++; return sealedText is { } s && s.StartsWith("sealed:", StringComparison.Ordinal) ? s[7..] : null; }
+}
+
 /// <summary>The whole machine of one test.</summary>
 internal sealed class World
 {
@@ -228,12 +399,20 @@ internal sealed class World
     public readonly FakeCredentialStore Store = new();
     public readonly FakeLogTail Tail = new();
     public readonly FakeApi Api = new();
+    public readonly FakeDevices Devices;
+    public readonly FakeLayout Layout;
+    public readonly FakeSeal Seal = new();
+    public readonly List<FakeDisplayEvents> Events = new();
+    public DateTimeOffset Boot = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+    public bool AutoPoll;   // real timers: only for the test of what Shutdown leaves behind
 
     public const string InstallDir = @"C:\Sun";
     public static string ConfigDir => Path.Combine(InstallDir, "config");
 
     public World()
     {
+        Devices = new FakeDevices(Services);
+        Layout = new FakeLayout(Devices);
         Files.Texts[Path.Combine(InstallDir, "sunshine.exe")] = "x";
         Files.Texts[Path.Combine(ConfigDir, "sunshine.conf")] = "sunshine_name = EXAMPLE-PC\n";
     }
@@ -246,7 +425,12 @@ internal sealed class World
         Credentials = _ => Store,
         LogTail = _ => Tail,
         Api = (install, files, credentials, log) => Api,
-        AutoPoll = false,
+        Devices = Devices,
+        Layout = Layout,
+        DisplayEvents = () => { var e = new FakeDisplayEvents(); lock (Events) Events.Add(e); return e; },
+        Seal = Seal,
+        BootTime = () => Boot,
+        AutoPoll = AutoPoll,
     };
 }
 
@@ -367,11 +551,13 @@ internal sealed class FakeSettings : ISettingsStore
 internal sealed class FakeApproval : IHardwareApproval
 {
     public bool Answer;
+    public Action? WhileAsking;   // runs while the question is open (the owner does something else on the page)
     public readonly List<(HardwareEffect Effect, LocalisedText? Detail)> Asked = new();
 
     public Task<bool> ConfirmAsync(HardwareEffect effect, LocalisedText? detail = null, CancellationToken cancellationToken = default)
     {
         lock (Asked) Asked.Add((effect, detail));
+        WhileAsking?.Invoke();
         return Task.FromResult(Answer);
     }
 
@@ -470,6 +656,7 @@ internal sealed class FakeHost : IHostServices
     public IObservableValue<bool> PageVisible => PageVisibleValue;
     public void RunOnUi(Action action) => action();
     public void RequestPageRefresh() => Interlocked.Increment(ref PageRefreshRequests);
+    public void CancelStop() => _stop.Cancel();   // as the host does when it stops the module
 }
 
 /// <summary>One module on fakes, started.</summary>

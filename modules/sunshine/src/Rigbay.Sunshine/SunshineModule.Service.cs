@@ -48,7 +48,8 @@ public sealed partial class SunshineModule
     /// <summary>
     /// The one way Sunshine is turned on or off from the tray, a hotkey, a verb or the page. <paramref name="approved"/> is true only when the owner has already said yes to exactly this:
     /// the page (the host asked, because the row carries a <see cref="HardwareEffect"/>). Every other path asks here, with the exact action; turning it off while a stream runs says
-    /// that the stream ends. When the host cannot ask the answer is no and nothing changes.
+    /// that the stream ends. When the host cannot ask the answer is no and nothing changes. Under the approved virtual display rule the question names the device, the device is
+    /// enabled before the service starts and disabled after it stops (a device that cannot be enabled does not stop Sunshine from starting; a warning says why).
     /// </summary>
     internal async Task<RequestOutcome> RequestChangeAsync(bool wanted, Origin origin, CancellationToken ct, bool approved = false)
     {
@@ -62,6 +63,7 @@ public sealed partial class SunshineModule
         if (service.Busy) return Refused(host, origin);   // nobody is asked about a change that cannot be made now
 
         bool streamingNow = !wanted && _tracker.Streaming;
+        string? vdd = IsVddApproved() ? ChosenDevice() : null;
         if (!approved)
         {
             var effect = new HardwareEffect(wanted ? "effect.verb-on" : streamingNow ? "effect.turn-off-streaming" : "effect.verb-off")
@@ -69,7 +71,10 @@ public sealed partial class SunshineModule
                 Kind = EffectKind.SystemSetting,
                 RevertDescriptionKey = wanted ? "effect.verb-off" : "effect.verb-on",
             };
-            bool yes = await host.Approval.ConfirmAsync(effect, LocalisedText.Of(wanted ? "detail.turn-on" : streamingNow ? "detail.turn-off-streaming" : "detail.turn-off"), ct).ConfigureAwait(false);
+            var detail = vdd is null
+                ? LocalisedText.Of(wanted ? "detail.turn-on" : streamingNow ? "detail.turn-off-streaming" : "detail.turn-off")
+                : LocalisedText.Of(wanted ? "detail.turn-on-vdd" : streamingNow ? "detail.turn-off-streaming-vdd" : "detail.turn-off-vdd", VddName(vdd), vdd);
+            bool yes = await host.Approval.ConfirmAsync(effect, detail, ct).ConfigureAwait(false);
             if (!yes)
             {
                 host.Log.Info((wanted ? "Turn on" : "Turn off") + " Sunshine: not approved, nothing was changed.");
@@ -77,7 +82,40 @@ public sealed partial class SunshineModule
             }
         }
 
+        bool gated = vdd is not null;
+        if (gated) await _vddGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // The question may have been open for minutes: inside the gate (ending the rule and choosing another device hold it too) the rule must still be
+            // approved for the same device, or the device is left alone.
+            if (vdd is not null && (!IsVddApproved() || !VddPolicy.Same(ChosenDevice(), vdd)))
+            {
+                host.Log.Info("vdd: the rule for " + vdd + " ended while the question was open; Sunshine is " + (wanted ? "started" : "stopped") + " and the device is left alone.");
+                vdd = null;
+            }
+            return await ChangeServiceAsync(host, service, wanted, origin, vdd, streamingNow, ct).ConfigureAwait(false);
+        }
+        finally { if (gated) _vddGate.Release(); }
+    }
+
+    /// <summary>The change itself, after the question. Order under the rule: enable the device, start the service; stop the service, disable the device.</summary>
+    private async Task<RequestOutcome> ChangeServiceAsync(IHostServices host, ServiceManager service, bool wanted, Origin origin, string? vdd, bool streamingNow, CancellationToken ct)
+    {
+        if (wanted && vdd is not null)
+        {
+            var enabled = await EnableDeviceAsync(host, vdd, "before Sunshine starts").ConfigureAwait(false);
+            if (!enabled.Ok && enabled.Status != DeviceActionStatus.NeedsRestart)
+                Notify(host, ToastKind.Warning, "toast.vdd-enable-failed", DeviceReason(host, enabled));
+        }
+
         var result = await service.ChangeAsync(wanted, ct).ConfigureAwait(false);
+        if (!wanted && vdd is not null && (result.Status is ChangeStatus.Done or ChangeStatus.AlreadyThere))
+        {
+            // Sunshine is stopped (it reverted its display settings when its app was ended): now the device goes.
+            _tracker.Reset();
+            await DisableDeviceAsync(host, vdd, "after Sunshine stopped").ConfigureAwait(false);
+        }
+        if (vdd is not null) _vddDevice = SafeFind(vdd);   // the page shows the device as it is now
         switch (result.Status)
         {
             case ChangeStatus.Busy: return Refused(host, origin);
@@ -97,6 +135,9 @@ public sealed partial class SunshineModule
         if (wanted) Track(Task.Run(async () => { try { await Task.Delay(TimeSpan.FromSeconds(3), host.StopToken).ConfigureAwait(false); await CheckWebAsync().ConfigureAwait(false); } catch (OperationCanceledException) { } catch (Exception e) { LogUnexpected("web check", e); } }));
         return new RequestOutcome(RequestStatus.Done, 0, streamingNow);
     }
+
+    /// <summary>The device's name for a question, or its instance ID when it cannot be read.</summary>
+    private string VddName(string id) => SafeFind(id)?.Name ?? id;
 
     private string ReasonOf(ChangeResult result)
     {
@@ -128,6 +169,7 @@ public sealed partial class SunshineModule
         _lastSnapshot = snapshot;
         ApplyService(snapshot);
         RefreshTexts();
+        RefreshVddTexts();
     }
 
     // ------------------------------------------------------------------ edits that come from the page

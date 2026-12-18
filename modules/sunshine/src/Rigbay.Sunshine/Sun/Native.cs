@@ -185,6 +185,56 @@ internal sealed class RealFiles : IFiles
 internal sealed class DpapiCredentialStore : ICredentialStore
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Rigbay.Sunshine.credentials.v1");
+
+    private readonly string _file;
+
+    public DpapiCredentialStore(string dataDirectory) => _file = Path.Combine(dataDirectory, "credentials.dat");
+
+    public bool Exists => File.Exists(_file);
+
+    public Credentials? Load()
+    {
+        byte[] sealedBytes;
+        try { sealedBytes = File.ReadAllBytes(_file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        byte[]? plain = null;
+        try
+        {
+            plain = Dpapi.Transform(sealedBytes, Entropy, protect: false);
+            if (plain is null) return null;
+            using var doc = JsonDocument.Parse(plain);
+            var user = doc.RootElement.GetProperty("u").GetString();
+            var password = doc.RootElement.GetProperty("p").GetString();
+            return string.IsNullOrEmpty(user) || string.IsNullOrEmpty(password) ? null : new Credentials(user, password);
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+        finally { if (plain is not null) Array.Clear(plain); }
+    }
+
+    public void Save(Credentials credentials)
+    {
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new { u = credentials.User, p = credentials.Password });
+        try
+        {
+            var sealedBytes = Dpapi.Transform(plain, Entropy, protect: true) ?? throw new IOException("Windows could not protect the credentials.");
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            var temp = _file + ".tmp";
+            File.WriteAllBytes(temp, sealedBytes);
+            File.Move(temp, _file, overwrite: true);
+        }
+        finally { Array.Clear(plain); }
+    }
+
+    public void Forget()
+    {
+        try { if (File.Exists(_file)) File.Delete(_file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new IOException("The credentials file could not be removed.", e); }
+    }
+}
+
+/// <summary>Windows DPAPI for the current user, no UI (CRYPTPROTECT_UI_FORBIDDEN), with an entropy value that belongs to one use of this module.</summary>
+internal static class Dpapi
+{
     private const uint UiForbidden = 0x1;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -203,60 +253,15 @@ internal sealed class DpapiCredentialStore : ICredentialStore
     [DllImport("kernel32.dll")]
     private static extern IntPtr LocalFree(IntPtr handle);
 
-    private readonly string _file;
-
-    public DpapiCredentialStore(string dataDirectory) => _file = Path.Combine(dataDirectory, "credentials.dat");
-
-    public bool Exists => File.Exists(_file);
-
-    public Credentials? Load()
-    {
-        byte[] sealedBytes;
-        try { sealedBytes = File.ReadAllBytes(_file); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-        byte[]? plain = null;
-        try
-        {
-            plain = Transform(sealedBytes, protect: false);
-            if (plain is null) return null;
-            using var doc = JsonDocument.Parse(plain);
-            var user = doc.RootElement.GetProperty("u").GetString();
-            var password = doc.RootElement.GetProperty("p").GetString();
-            return string.IsNullOrEmpty(user) || string.IsNullOrEmpty(password) ? null : new Credentials(user, password);
-        }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
-        finally { if (plain is not null) Array.Clear(plain); }
-    }
-
-    public void Save(Credentials credentials)
-    {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(new { u = credentials.User, p = credentials.Password });
-        try
-        {
-            var sealedBytes = Transform(plain, protect: true) ?? throw new IOException("Windows could not protect the credentials.");
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            var temp = _file + ".tmp";
-            File.WriteAllBytes(temp, sealedBytes);
-            File.Move(temp, _file, overwrite: true);
-        }
-        finally { Array.Clear(plain); }
-    }
-
-    public void Forget()
-    {
-        try { if (File.Exists(_file)) File.Delete(_file); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new IOException("The credentials file could not be removed.", e); }
-    }
-
-    private static byte[]? Transform(byte[] input, bool protect)
+    public static byte[]? Transform(byte[] input, byte[] entropy, bool protect)
     {
         var inHandle = GCHandle.Alloc(input, GCHandleType.Pinned);
-        var entropyHandle = GCHandle.Alloc(Entropy, GCHandleType.Pinned);
+        var entropyHandle = GCHandle.Alloc(entropy, GCHandleType.Pinned);
         var output = new DataBlob();
         try
         {
             var inBlob = new DataBlob { Size = input.Length, Data = inHandle.AddrOfPinnedObject() };
-            var entropyBlob = new DataBlob { Size = Entropy.Length, Data = entropyHandle.AddrOfPinnedObject() };
+            var entropyBlob = new DataBlob { Size = entropy.Length, Data = entropyHandle.AddrOfPinnedObject() };
             bool ok = protect
                 ? CryptProtectData(ref inBlob, null, ref entropyBlob, IntPtr.Zero, IntPtr.Zero, UiForbidden, out output)
                 : CryptUnprotectData(ref inBlob, IntPtr.Zero, ref entropyBlob, IntPtr.Zero, IntPtr.Zero, UiForbidden, out output);
@@ -277,5 +282,30 @@ internal sealed class DpapiCredentialStore : ICredentialStore
             inHandle.Free();
             entropyHandle.Free();
         }
+    }
+}
+
+/// <summary>
+/// The owner's approval of the virtual display rule, sealed with DPAPI (current user, entropy <c>Rigbay.Sunshine.vdd-approval.v1</c>) and stored as base64 in the
+/// settings. A hand-edited settings file (a copied hash, another device's seal, any text) does not unseal to the rule text and so never counts as approved.
+/// </summary>
+internal sealed class DpapiApprovalSeal : IApprovalSeal
+{
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Rigbay.Sunshine.vdd-approval.v1");
+
+    public string? Seal(string text)
+    {
+        var sealedBytes = Dpapi.Transform(Encoding.UTF8.GetBytes(text), Entropy, protect: true);
+        return sealedBytes is null ? null : Convert.ToBase64String(sealedBytes);
+    }
+
+    public string? Unseal(string? sealedText)
+    {
+        if (string.IsNullOrEmpty(sealedText) || sealedText.Length > 8192) return null;
+        byte[] sealedBytes;
+        try { sealedBytes = Convert.FromBase64String(sealedText); }
+        catch (FormatException) { return null; }
+        var plain = Dpapi.Transform(sealedBytes, Entropy, protect: false);
+        return plain is null ? null : Encoding.UTF8.GetString(plain);
     }
 }

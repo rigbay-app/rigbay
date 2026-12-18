@@ -39,7 +39,7 @@ public sealed partial class SunshineModule
         var loc = host.Localisation;
         if (ctx.Args.Count != 0) return CommandResult.Usage(loc.T("cmd.status-usage"));
 
-        try { await PollOnceAsync().ConfigureAwait(false); } catch (Exception e) { LogUnexpected("status poll", e); }
+        try { await PollOnceAsync(act: false).ConfigureAwait(false); } catch (Exception e) { LogUnexpected("status poll", e); }   // reads only, the rule acts at its own poll
         var snapshot = _lastSnapshot;
         if (!snapshot.Exists) return CommandResult.Failed(loc.T("state.no-service"));
 
@@ -58,6 +58,12 @@ public sealed partial class SunshineModule
             else text.AppendLine(loc.F("cmd.status-streaming", loc.T(_tracker.Streaming ? "word.yes" : "word.no"), _tracker.Connected));
             if (_install is { } install) text.AppendLine(loc.F("cmd.status-web", install.WebPort));
         }
+        if (ChosenDevice() is { } vdd)
+        {
+            var key = DeviceStateKey(vdd, out var args);
+            text.AppendLine(loc.F("cmd.status-vdd", _vddDevice?.Name ?? vdd, vdd, args is null ? loc.T(key) : loc.F(key, args), RuleWord(host)));
+        }
+        else text.AppendLine(loc.T("cmd.status-vdd-none"));
         text.Append(loc.F("cmd.status-access", loc.T(_hasCredentials.Value ? "word.yes" : "word.no")));
         return CommandResult.Ok(text.ToString());
     }

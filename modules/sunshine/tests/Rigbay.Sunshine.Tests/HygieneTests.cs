@@ -135,7 +135,9 @@ public class HygieneTests
         }
         foreach (var (file, code) in AllCode.Where(c => c.File is not ("Native.cs" or "Contracts.cs" or "ServiceManager.cs")))
         {
-            Assert.False(Regex.IsMatch(code.Replace("Process.Start(", ""), @"\.(Start|Stop|SetStartKind)\("), $"{file} calls the service control directly");
+            // DisplayNative.cs starts the thread of its hidden window: that is not the service.
+            var checkedCode = code.Replace("Process.Start(", "").Replace(file == "DisplayNative.cs" ? "_thread.Start(" : "\0", "");
+            Assert.False(Regex.IsMatch(checkedCode, @"\.(Start|Stop|SetStartKind)\("), $"{file} calls the service control directly");
         }
         Assert.DoesNotContain("Registry", string.Join("\n", AllCode.Select(c => c.Code)));
         Assert.DoesNotContain("Environment.Exit", string.Join("\n", AllCode.Select(c => c.Code)));
@@ -180,10 +182,63 @@ public class HygieneTests
     }
 
     [Fact]
-    public void The_settings_file_has_only_the_one_choice_and_no_secret()
+    public void The_settings_file_has_the_choices_and_a_sealed_approval_and_no_secret()
     {
         var props = typeof(SunshineSettings).GetProperties().Select(p => p.Name).ToList();
-        Assert.Equal(new[] { "NotifyStreaming" }, props);
+        Assert.Equal(new[] { "NotifyStreaming", "VddDevice", "VddFollow", "VddApproval", "VddDisabledBoot", "VddDisabledDevice", "VddRestartBoot" }, props);
+        // The approval is stored only as the seal's output; the rule's hash is compared after unsealing, never stored in the clear.
+        var vdd = AllCode.Single(c => c.File == "SunshineModule.Vdd.cs").Code;
+        Assert.Contains("_settings.VddApproval = sealedHash", vdd);
+        Assert.DoesNotContain("VddApproval = VddRule", vdd);
+    }
+
+    // ------------------------------------------------------------------ the virtual display: devices and the layout
+
+    private static readonly string[] AllowedLibraries = { "advapi32.dll", "crypt32.dll", "kernel32.dll", "cfgmgr32.dll", "user32.dll" };
+
+    [Fact]
+    public void Native_calls_go_to_the_listed_windows_libraries_only()
+    {
+        foreach (var (file, code) in AllCode)
+        {
+            foreach (Match m in Regex.Matches(code, @"(DllImport|LibraryImport)\(\s*""(?<lib>[^""]+)"""))
+                Assert.Contains(m.Groups["lib"].Value.ToLowerInvariant(), AllowedLibraries);
+            if (file is not ("Native.cs" or "DeviceNative.cs" or "DisplayNative.cs"))
+                Assert.False(Regex.IsMatch(code, @"DllImport|LibraryImport|NativeLibrary"), file + " calls native code");
+        }
+    }
+
+    [Fact]
+    public void Devices_are_enabled_and_disabled_in_one_native_file_and_never_for_good()
+    {
+        foreach (var (file, code) in AllCode)
+        {
+            foreach (var word in new[] { "CM_DISABLE_PERSIST", "CM_DISABLE_ABSOLUTE", "CM_DISABLE_HARDWARE", "CM_Uninstall", "CM_Set_DevNode", "SetupDi", "DiInstall", "pnputil", "devcon" })
+                Assert.False(code.Contains(word, StringComparison.OrdinalIgnoreCase), $"{file} names {word}");
+            bool callsDevNode = code.Contains("CM_Enable_DevNode", StringComparison.Ordinal) || code.Contains("CM_Disable_DevNode", StringComparison.Ordinal);
+            Assert.True(!callsDevNode || file == "DeviceNative.cs", file + " enables or disables a device");
+            bool asks = Regex.IsMatch(code, @"Devices\.(Enable|Disable)\(");
+            Assert.True(!asks || file == "SunshineModule.Vdd.cs", file + " asks for a device change");
+        }
+        var device = AllCode.Single(c => c.File == "DeviceNative.cs").Code;
+        Assert.Contains("DisableUiNotOk = 0x4", device);   // the one flag: polite, so a device in use refuses
+        Assert.Contains("VddPolicy.Allows(device)", device);   // the native layer refuses a device the allow-list refuses, whoever asks
+    }
+
+    [Fact]
+    public void The_display_layout_is_changed_in_one_native_file_by_dropping_paths_only()
+    {
+        foreach (var (file, code) in AllCode)
+        {
+            foreach (var word in new[] { "ChangeDisplaySettings", "SDC_TOPOLOGY", "SdcTopology", "FORCE_MODE_ENUMERATION", "ForceModeEnumeration", "SDC_RESET", "SdcReset", "0x1000" })
+                Assert.False(code.Contains(word, StringComparison.OrdinalIgnoreCase), $"{file} names {word}");
+            bool sets = code.Contains("SetDisplayConfig", StringComparison.Ordinal);
+            Assert.True(!sets || file == "DisplayNative.cs", file + " calls SetDisplayConfig");
+            bool asks = Regex.IsMatch(code, @"Layout\.(Apply|Validate)\(");
+            Assert.True(!asks || file == "SunshineModule.Vdd.cs", file + " asks for a layout change");
+        }
+        var display = AllCode.Single(c => c.File == "DisplayNative.cs").Code;
+        Assert.Contains("SdcUseSuppliedDisplayConfig = 0x20, SdcValidate = 0x40, SdcApply = 0x80, SdcSaveToDatabase = 0x200, SdcAllowChanges = 0x400", display);
     }
 
     [Fact]
@@ -229,8 +284,12 @@ public class HygieneTests
         Assert.True(m.GetProperty("requires").GetProperty("admin").GetBoolean());
         Assert.Empty(m.GetProperty("requires").GetProperty("registry").EnumerateArray());
         var services = m.GetProperty("requires").GetProperty("services").EnumerateArray().Select(e => e.GetString()!).ToList();
-        Assert.Single(services);
+        Assert.Equal(3, services.Count);
         Assert.StartsWith("SunshineService", services[0]);
+        Assert.Contains(@"ROOT\ only, never a graphics card", services[1]);
+        Assert.Contains("only after you approve the rule", services[1]);
+        Assert.StartsWith("Windows display layout", services[2]);
+        Assert.Contains("only after you approve the rule", services[2]);
         var network = Assert.Single(m.GetProperty("requires").GetProperty("network").EnumerateArray().Select(e => e.GetString()!));
         Assert.Contains("https://localhost", network);
         Assert.Contains("certificate", network);
@@ -308,6 +367,8 @@ public class HygieneTests
         foreach (var key in new[] { "effect.turn-off-streaming", "detail.turn-off-streaming", "effect.page-toggle-streaming", "detail.restart-streaming", "detail.restart-only-streaming" })
             Assert.Contains("stream", en["module.sunshine." + key], StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ends", en["module.sunshine.effect.page-toggle-streaming"]);
+        Assert.Contains("ends", en["module.sunshine.effect.page-toggle-streaming-vdd"]);
+        Assert.Contains("ends", en["module.sunshine.detail.turn-off-streaming-vdd"]);
         Assert.Contains("ends", en["module.sunshine.effect.turn-off-streaming"]);
         Assert.Contains("ends", en["module.sunshine.detail.restart-streaming"]);
     }
