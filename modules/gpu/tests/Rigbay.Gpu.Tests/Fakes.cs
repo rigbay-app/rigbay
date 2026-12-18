@@ -4,6 +4,21 @@ using Rigbay.Gpu.Nvml;
 
 namespace Rigbay.Gpu.Tests;
 
+/// <summary>
+/// Runs a body on threads of their own that all start at the same moment, and waits for them. Tests use this instead of Parallel.For: a test that
+/// blocks pool threads for seconds starves the timers of the tests that run next to it (the pool grows slowly on a small CI runner).
+/// </summary>
+internal static class Together
+{
+    public static void Run(int count, Action<int> body)
+    {
+        using var start = new Barrier(count);
+        var threads = Enumerable.Range(0, count).Select(i => new Thread(() => { start.SignalAndWait(); body(i); }) { IsBackground = true }).ToArray();
+        foreach (var t in threads) t.Start();
+        foreach (var t in threads) Xunit.Assert.True(t.Join(TimeSpan.FromSeconds(30)), "a worker thread did not finish");
+    }
+}
+
 // ------------------------------------------------------------------ the fake NVML
 
 /// <summary>

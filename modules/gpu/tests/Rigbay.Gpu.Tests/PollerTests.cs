@@ -347,7 +347,9 @@ public class PollerTests
     {
         var s = new Setup(wrap: gpu => new SerialNvml(gpu));
         s.Gpu.Delay = 1;
-        Parallel.For(0, 8, _ => { for (int i = 0; i < 4; i++) s.Poller.PollOnce(); });
+        // Threads of its own, not Parallel.For: on CI (Sleep(1) lasts ~15 ms) the pool threads blocked here for 3 s starved the timer of the test
+        // that runs next to it (DemandTests, "a reading within seconds of the demand", main 95bbd31, 2026-12-09).
+        Together.Run(8, _ => { for (int i = 0; i < 4; i++) s.Poller.PollOnce(); });
         Assert.Equal(1, s.Gpu.MaxInside);
         Assert.Equal(32 * 9, s.Gpu.ReadCalls);   // 32 polls x 9 NVML reads, none lost or doubled
     }

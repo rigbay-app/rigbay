@@ -188,12 +188,5 @@ public class NvmlApiTests
         Assert.True(gpu.ReadCalls >= 80);
     }
 
-    /// <summary>Runs <paramref name="body"/> on <paramref name="count"/> threads of their own that all start at the same moment, and waits for them.</summary>
-    private static void RunTogether(int count, Action<int> body)
-    {
-        using var start = new Barrier(count);
-        var threads = Enumerable.Range(0, count).Select(i => new Thread(() => { start.SignalAndWait(); body(i); }) { IsBackground = true }).ToArray();
-        foreach (var t in threads) t.Start();
-        foreach (var t in threads) Assert.True(t.Join(TimeSpan.FromSeconds(30)), "a worker thread did not finish");
-    }
+    private static void RunTogether(int count, Action<int> body) => Together.Run(count, body);
 }
